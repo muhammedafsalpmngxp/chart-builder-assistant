@@ -13,7 +13,7 @@ The LLM provider is configurable (`LLM_PROVIDER` in `.env`): **local** (Qwen3 vi
 **OpenAI**. **This deployment currently runs on OpenAI** — **every agent runs on
 `OPENAI_MODEL`** (currently `gpt-6-luna`). `OPENAI_FAST_MODEL` is ignored. The "fast tier" flag
 still exists, but on OpenAI it only means a call is sent without `reasoning_effort`/`verbosity`
-(Planner, Chitchat, and every agent in **Normal** mode).
+(Planner, and every agent in **Normal** mode).
 
 ## What you get: a SQL script
 
@@ -67,30 +67,30 @@ Notes:
 
 ## How it works — agents vs. nodes
 
-A LangGraph state machine coordinates **11 steps**. **7 are LLM agents** that reason about the
-question or the data. **4 are deterministic code, with no AI involved** — the safety check, the
-database call, and the chart builder always behave the same way for the same input, on purpose.
+A LangGraph state machine coordinates **9 steps**. **5 are LLM agents** (only 2 of them — SQL
+Author and Verifier — actually run today). **4 are deterministic code, with no AI involved** — the
+start step, the safety check, the quick schema check and the database call always behave the same
+way for the same input, on purpose. There is **no routing agent, small-talk agent or chart step**:
+every message goes straight to the SQL Author, because the deliverable is always a SQL script.
 
 **🤖 Agents (use the LLM)**
 
 | Agent | Role |
 |---|---|
-| **Orchestrator** | Understands the request: route (data / clarify / chitchat). A data question or a pasted specification is always routed to SQL; analysis, multi-query and charts are switched off, because the script itself is the deliverable |
 | **Planner** | ReAct controller — kept in the graph but not used now (`multi_step` is always false: one script handles multi-step logic with #temp tables) |
-| **SQL Author** | Writes one read-only T-SQL **script** in the house style, following the request or specification exactly (knows the schema, business rules, allowed functions, few-shots) |
+| **SQL Author** | Writes one read-only T-SQL **script** in the house style, following the request or specification exactly (knows the schema, business rules, allowed functions, few-shots). A message that asks for no data (e.g. "hi") gets a one-line script returning a short prompt to describe the data needed |
 | **Analysis** | Kept in the graph but not used now (`needs_analysis` is always false: every calculation is written into the script) |
 | **Verifier** | Independent reviewer (Deep mode) — checks the executed script against the request rule by rule and its test-run result for plausibility; a rejection sends one concrete fix back to the SQL Author |
 | **Synthesizer** | Returns the executed script verbatim as the answer (no LLM call, so not a character can change). Only when no script could be produced does it write a short, honest message |
-| **Chitchat** | Replies to greetings / "what can you do" — never touches the database |
 
 **⚙️ Nodes (pure code — no AI)**
 
 | Node | Role |
 |---|---|
+| **Prepare** | First step of every turn: resets the per-turn state and passes the conversation history whenever there is one (so a follow-up like "change the default to monthly" edits the previous script) |
 | **Validator** | Hard read-only safety gate — allows only safe script statements (see [Safety](#safety)) and only allow-listed tables and functions; blocks writes/DDL/`EXEC`/`sp_`/`xp_`/`OPENROWSET`/`OPENQUERY`/control flow — ignoring any keyword that appears only inside a quoted string, since data is not a command |
 | **Executor** | Test-runs the approved script read-only (skipping to its final result set), capped at `MAX_ROWS`, with a timeout |
-| **Chart** | Kept in the graph but not used now (`wants_chart` is always false — the deliverable is the SQL) |
-| **Clarify** | Sends the Orchestrator's clarifying question straight back — no LLM call, so it can never be reworded into something different |
+| **SQL Check** | Normal mode only: a quick schema-derived check of the script (no LLM); a concern marks the script as not fully verified |
 
 Key loops — every one is bounded, so a turn always finishes:
 - **Self-correction** — a query rejected by the Validator or failing in the database is fed back
@@ -122,48 +122,29 @@ exactly **once**, as the last reasoning step before the answer goes out.
 question
    │
    ▼
-Orchestrator ──clarify──► Clarify ─────────────────────────────► answer
-   │         ──chitchat─► Chitchat ────────────────────────────► answer
+Prepare            (no LLM: reset turn state, pass history)
    │
-   ▼ (data question)
-[Planner] ◄─────────────────────────────────┐   (loops back only if multi_step)
-   │                                        │
-   ▼                                        │
-SQL Author ──► Validator ──► Executor ──────┘
-   ▲              │              │
-   └───retry──────┴──────retry───┘   (validation/DB error, up to MAX_SQL_RETRIES)
-   │                              │
-   │                 needs_analysis? ──yes──► Analysis
-   │                              │                │
-   │                              └────────┬───────┘
-   │                                       ▼
-   │                                  Verifier
-   └──────────retry (data doesn't ───────┤
-              support the answer,     approved
-              same MAX_SQL_RETRIES)       │
-                                          ▼
-                                    Synthesizer   ← runs once, final
-                                          │
-                             wants_chart? ┤
-                              yes │        │ no
-                                  ▼        ▼
-                               Chart     answer
-                                  │
-                                  ▼
-                               answer
+   ▼
+SQL Author ──► Validator ──► [SQL Check] ──► Executor        [SQL Check] = Normal mode only
+   ▲              │                             │
+   └────retry─────┴────────────retry────────────┘   (validation / DB error, up to MAX_SQL_RETRIES)
+   │                                            │
+   │                                   Verifier  (Deep mode only)
+   └──────retry (script doesn't implement ───────┤
+          the request, up to VERIFY_RETRIES)  approved
+                                                 │
+                                                 ▼
+                                Synthesizer → the executed script, verbatim
 ```
 
-In plain words (today `needs_analysis`, `multi_step` and `wants_chart` are always false, so the
-Planner, Analysis and Chart steps are skipped, and the Synthesizer returns the executed script): the
-**Orchestrator** looks at the question first and decides what kind it is. For a
-real data question, the **SQL Author** writes one query, the **Validator** checks it's safe, and
-the **Executor** runs it. If the question needs deeper reasoning, **Analysis** runs next; otherwise
-it's skipped. Then the **Verifier** independently checks the retrieved data (and Analysis's
-findings, if any) against the original question — if the data doesn't actually support answering
-it, that goes back to the **SQL Author** for a real rewrite, not a reword. Once the Verifier is
-satisfied, the **Synthesizer** writes the final answer exactly once. If a chart was asked for, the
-**Chart** step builds it from the same rows the Executor returned — never from numbers an LLM
-re-typed. Every retry loop has a hard limit, so the turn always finishes.
+In plain words: every message goes straight to the **SQL Author**, which writes one script. The
+**Validator** checks it is read-only and uses only allowed tables and functions, and the
+**Executor** test-runs it against the database. In **Deep** mode the **Verifier** then checks the
+script against the request rule by rule (and its result for plausibility); if something is wrong,
+that goes back to the **SQL Author** with one concrete fix. In **Normal** mode a quick, non-AI
+**SQL Check** runs instead. Finally the **Synthesizer** returns the exact script that was executed.
+Every retry loop has a hard limit, so the turn always finishes. (The Planner and Analysis agents are
+still in the deep graph's code but are never reached: one script holds all the logic.)
 
 ## Prerequisites
 
@@ -287,8 +268,7 @@ whole point: `MAX_ROWS` limits how many rows reach the *LLM prompt* (a token-cos
 is why a chat answer says *"showing the first 20 of 40"*. An export has no LLM in it, so it
 re-reads the full result. Ask for 40 rows and the chat shows 20 while the file holds all 40.
 
-`export_token` is `null` on `chitchat` and `clarify` replies and on any turn that retrieved
-nothing — so a client can gate an Export button on its presence alone, with no route check. It is
+`export_token` is `null` on any turn that ran no script — so a client can gate an Export button on its presence alone, with no route check. It is
 also sent regardless of `include_sql`, since the token is opaque and reveals no internals.
 
 **Why a token instead of just posting SQL.** The chat pipeline only ever runs SQL its own SQL
@@ -360,68 +340,25 @@ cd backend && python serve.py
 cd frontend && npm run dev
 ```
 
-An **Export** control appears under any answer that returned data (never on small talk or a
-clarifying question), offering Excel and Word. It downloads the **complete** result even
+An **Export** control appears under any answer whose script returned data, offering Excel and
+Word. It downloads the **complete** result even
 when the message itself shows a capped preview — see [Export](#export-download-an-answers-data).
 When a result *is* capped, the answer says so and mentions the Export option; a complete answer
 does not.
 
 ## Charts
 
-> **Currently switched off.** The assistant now returns SQL scripts, so the Orchestrator never sets
-> `wants_chart` and no chart is built. The chart machinery below is kept in the code, unchanged, in
-> case it is turned back on.
-
-Charts are **opt-in per question**. A normal data question returns text; a chart appears only when
-the user asks for one — "show a **donut chart** of wells per project", "**chart** the well count by
-rig", "**plot** progress over time".
-
-How it works, and why it cannot lie:
-
-1. The **Orchestrator** sets `wants_chart` (and `chart_type`) from the user's own words. It is never
-   inferred — no chart request, no chart. This costs no extra LLM call.
-2. Because a chart needs a breakdown, the **SQL Author** is told to return one label column plus
-   numeric columns and to `GROUP BY` — asking to "chart the well count" yields a count *by* a
-   dimension, not a single scalar.
-3. The **Chart node** builds the spec **deterministically from the executed query's rows** — no LLM
-   call, ~1ms. Values in the chart are the same values the Executor returned, so a chart can never
-   disagree with the answer text.
-
-| Result shape | Chart |
-|---|---|
-| date column + numeric | line |
-| category + one numeric | bar, or donut when asked (max 8 slices, rest grouped as "Others") |
-| category + several numerics | grouped bar |
-| a single number | KPI card |
-| no numeric column, or a **truncated** result | **no chart** — the answer says so |
-
-It refuses rather than misleads: a result capped at `MAX_ROWS` is never plotted, because a partial
-chart looks authoritative. Caveats travel with the chart in `note` — `"top 8 of 34 shown"`,
-`"3 non-numeric value(s) plotted as 0"` — and the UI always renders them.
-
-`POST /api/chat` returns the chart alongside the answer, independent of `include_sql`:
-
-```json
-{
-  "answer": "Nimr has the most wells (210), followed by Marmul (150)…",
-  "chart": {
-    "type": "donut",
-    "title": "wells per project",
-    "labels": ["Nimr", "Marmul", "Others"],
-    "series": [{"name": "well_count", "data": [210, 150, 227]}],
-    "note": "top 7 of 9 shown, the rest grouped as 'Others'"
-  }
-}
-```
-
-`/api/chat/stream` emits it as a `chart` SSE event before `done`, so it can paint while the answer
-is still arriving.
+**Removed from the pipeline.** The assistant's deliverable is the SQL script, so there is no chart
+step and the API's `chart` field is always `null`. A request that mentions a chart or tile is
+answered with the SQL that feeds it — a label column plus value columns, grouped and ordered. (The
+frontend's chart renderer is still in `frontend/src/components/`, unused, and the `chart` field is
+kept in the API response so existing clients keep working.)
 
 ## Voice (optional) — speak a question, hear the answer
 
 Press the mic, ask out loud, and the answer is read back. **Voice is a wrapper, not a pipeline
 change:** speech becomes text, that text goes through the *exact same* `/api/chat/stream` flow
-(orchestrator → SQL Author → Validator → Executor → Verifier → Synthesizer), and the finished
+(Prepare → SQL Author → Validator → Executor → Verifier → Synthesizer), and the finished
 answer text is turned back into audio. Retrieval, SQL generation and answering are identical
 whether the question was typed or spoken. A **typed** question is never spoken back.
 
@@ -549,7 +486,6 @@ the orchestration instead of only uvicorn's HTTP lines:
 ```
 10:14:44 Startup       API startup: schema loaded (21448 chars)
 10:14:44 Question      Q: how many wells are there?
-10:14:51 Orchestrator  route=sql needs_analysis=False multi_step=False
 10:14:54 SQL Author    SQL: SELECT COUNT(DISTINCT well_id) AS well_count FROM well.well_master
 10:14:56 Executor      exec ok: 1 rows in 1.62s
 10:15:01 Verifier      verify: ok
@@ -559,7 +495,7 @@ the orchestration instead of only uvicorn's HTTP lines:
 | Agent | Colour | | Agent | Colour |
 |---|---|---|---|---|
 | Question | bold white | | Executor | green (red on error) |
-| Orchestrator | cyan | | Analysis | blue |
+| Synthesizer | bright blue | | Analysis | blue |
 | Planner | magenta | | Verifier | bright magenta |
 | SQL Author | yellow | | Done | bold green |
 | Validator | bold red | | | |
@@ -697,8 +633,8 @@ stop the Langfuse containers entirely while the key IS set, the chatbot still an
 **Where it hooks in** (3 files, all additive, all behind the blank-key switch):
 `app/tracing.py` owns the enable decision; `runtime.py` adds the handler to the one `config` dict
 that all three graph execution paths already share; `llm.py` names each span after the calling
-agent using the label `_log_call` already derives, so a trace reads *orchestrator → sql_author →
-analysis → verifier → synthesize* instead of five identical `ChatOpenAI` entries.
+agent using the label `_log_call` already derives, so a trace reads *sql_author → verifier* instead of
+identical `ChatOpenAI` entries.
 
 **Deploying this chatbot elsewhere?** The `langfuse` folder is never part of this repo and is
 never pushed anywhere — each new server/person who wants tracing repeats steps 1–7 independently,
@@ -853,8 +789,8 @@ Al-Tasnim-chatbot/
 │       │   └── routes.py             #   /api/voice/{status,transcribe,synthesize}
 │       └── graph/
 │           ├── state.py  prompts.py  build.py
-│           └── nodes/  orchestrator  planner  sql_author  validator  executor
-│                       analysis  synthesize  verifier  chart  finalize
+│           └── nodes/  sql_author  validator  executor  verifier  synthesize
+│                       planner  analysis   (kept, not reached)
 └── frontend/                         # React + Vite + TypeScript + ECharts
     ├── package.json  vite.config.ts  tsconfig.json  index.html
     └── src/

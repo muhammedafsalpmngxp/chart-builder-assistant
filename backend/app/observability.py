@@ -34,7 +34,6 @@ def _max_line_chars() -> int:
 _AGENT_STYLES: list[tuple[str, str, str]] = [
     ("Q:", "Question", "bold white"),
     ("llm:", "LLM", "dim"),
-    ("route=", "Orchestrator", "cyan"),
     ("planner:", "Planner", "magenta"),
     ("SQL[", "SQL Author", "yellow"),
     ("validation ok", "Validator", "green"),
@@ -46,9 +45,6 @@ _AGENT_STYLES: list[tuple[str, str, str]] = [
     ("analysis over", "Analysis", "blue"),
     ("synthesize:", "Synthesizer", "bright_blue"),
     ("verify:", "Verifier", "bright_magenta"),
-    ("chart:", "Chart", "bright_cyan"),
-    ("clarify:", "Clarify", "bright_white"),
-    ("chitchat:", "Chitchat", "bright_yellow"),
     ("turn done", "Done", "bold green"),
     ("API startup", "Startup", "dim"),
     ("API chat", "API", "red"),

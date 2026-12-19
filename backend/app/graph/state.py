@@ -13,17 +13,18 @@ class AgentState(TypedDict, total=False):
     # so an old client or a malformed request always gets the thorough path, never the weak one.
     mode: str
 
-    # Orchestrator output
-    route: str                    # "sql" | "clarify" | "chitchat"
-    needs_analysis: bool          # does the answer need computation/prediction?
-    multi_step: bool              # does it need several queries (use the Planner/ReAct loop)?
-    wants_chart: bool             # did the user ASK for a chart/graph? (never inferred)
-    # Does answering need the earlier turns? Gates whether the five DOWNSTREAM agents are
-    # shown the transcript at all (see history_for in nodes/_common.py).
+    # Set by prepare_node (deterministic) at the start of every turn. Most are now FIXED values,
+    # kept because the API response and the shared routing code still read them.
+    route: str                    # always "sql"
+    needs_analysis: bool          # always False (no separate Analysis step)
+    multi_step: bool              # always False (no Planner loop; one script holds all steps)
+    wants_chart: bool             # always False (the SQL script is the deliverable)
+    # Does answering need the earlier turns? True whenever there IS history, so the downstream
+    # agents see the transcript (see history_for in nodes/_common.py).
     is_followup: bool
-    chart_type: str               # "bar" | "line" | "donut" | "auto" (user's stated preference)
-    plan: str                     # brief note of what data to fetch
-    clarify_question: str         # question to ask the user (route == clarify)
+    chart_type: str               # always "auto" (unused)
+    plan: str                     # always "" (unused)
+    clarify_question: str         # always "" (unused)
 
     # Planner / multi-query ReAct loop
     next_action: str              # "query" | "answer"

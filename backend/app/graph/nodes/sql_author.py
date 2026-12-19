@@ -42,31 +42,6 @@ def sql_author_node(state: AgentState) -> dict:
         _already_gathered(state.get("steps", [])),
         f"WRITE THE SQL SCRIPT FOR THIS REQUEST:\n{target}",
     ]
-    # Carry the orchestrator's plan (data needed + requested result size) on the single-query path.
-    if not state.get("sub_question") and state.get("plan"):
-        parts.append(f"PLAN (data needed + requested result size): {state['plan']}")
-    # A chart needs a breakdown to plot; a scalar cannot be charted.
-    if state.get("wants_chart"):
-        # A donut/pie can only show ONE metric's share per slice. "one or more" numeric columns
-        # is correct for a bar chart but was letting the model add a helpful extra column (e.g. a
-        # computed percentage) for a donut request — which then forces a downgrade to a bar chart,
-        # since two numeric columns can't both be plotted as one ring.
-        if state.get("chart_type") == "donut":
-            numeric_rule = (
-                "EXACTLY ONE numeric column (the value each slice represents) — do NOT add a "
-                "computed percentage/share column, the chart itself renders each slice's share"
-            )
-        else:
-            numeric_rule = "one or more NUMERIC columns (the values)"
-        parts.append(
-            "\nTHE USER ASKED FOR A CHART. Return a SHAPE THAT CAN BE PLOTTED:\n"
-            f"- exactly ONE label column first (the category or date to plot along the axis), then\n"
-            f"  {numeric_rule}.\n"
-            "- GROUP BY the label column — never return a single scalar row for a chart.\n"
-            "- Keep it small and readable: aggregate, and use TOP 20 ordered by the value for a\n"
-            "  category breakdown (a chart with hundreds of categories is unreadable).\n"
-            "- Give every column a clear alias — the aliases become the axis and legend labels."
-        )
     if state.get("validation_error"):
         parts.append(
             "\nYOUR PREVIOUS SCRIPT WAS REJECTED BY THE SAFETY VALIDATOR:\n"

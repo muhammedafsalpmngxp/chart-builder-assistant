@@ -37,13 +37,10 @@ def history_for(state: AgentState) -> str:
 
     Most questions stand on their own, and for those the transcript is dead weight in five
     prompts - two of which (sql_author, verifier) also carry the whole schema block and run on
-    the MAIN model tier. Gating on the Orchestrator's is_followup flag keeps history where it
+    the MAIN model tier. Gating on the is_followup flag keeps history where it
     earns its cost and drops it everywhere else.
 
-    The Orchestrator must NOT use this: it calls format_history() directly, because it is the
-    node that MAKES this decision and has to read the transcript to make it.
-
-    Fails OPEN by construction - orchestrator_node defaults the flag to True, so an absent or
+    Fails OPEN by construction - prepare_node sets the flag whenever there IS history, so an absent or
     unparseable verdict behaves exactly as it did before this gate existed.
     """
     if not state.get("is_followup"):

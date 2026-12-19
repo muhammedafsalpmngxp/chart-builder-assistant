@@ -9,7 +9,7 @@ from pydantic import BaseModel, Field, field_validator
 # ── Replayed-history limits ─────────────────────────────────────────────────────────
 # The API caps how MANY turns it uses (settings.history_turns, default 3) but nothing bounded how
 # BIG one is: `user`/`assistant` were plain `str` and the transcript arrives from the client. One
-# oversized turn reaches SIX agent prompts (orchestrator, planner, sql_author, analysis, verifier,
+# oversized turn reaches several agent prompts (planner, sql_author, analysis, verifier,
 # synthesize), so the caller - not this server - decided how much work a request cost.
 #
 # These TRUNCATE rather than reject. A 422 here would kill the conversation the first time a
@@ -136,7 +136,7 @@ class ChatResponse(BaseModel):
     steps: Optional[list[QueryStep]] = None
     data: Optional[DataPayload] = None
     # Opaque, signed handle for POST /api/export — present only when this turn actually retrieved
-    # data, so a chitchat/clarify reply naturally has nothing to export.
+    # data, so a turn that ran no script naturally has nothing to export.
     #
     # Deliberately INDEPENDENT of include_sql: the SQL drawer is off by default, but a user should
     # still be able to download their data. The token reveals no internals (it is opaque and
@@ -176,7 +176,7 @@ class ReadyResponse(BaseModel):
 class InfoResponse(BaseModel):
     provider: str
     model: str
-    # Small model used only for routing steps (orchestrator/planner/chitchat).
+    # Model used by fast-tier calls (planner, and every agent in Normal mode).
     # Equal to `model` when no fast model is configured.
     fast_model: str = ""
     fast_model_enabled: bool = False

@@ -1,14 +1,17 @@
-"""Assemble the LangGraph AI-orchestration state machine (multi-query ReAct + verifier loop)."""
+"""Assemble the LangGraph state machines that turn a request into a validated T-SQL script.
+
+Every turn starts at `prepare` (deterministic, no LLM) and goes straight to the SQL Author: the
+deliverable is always a SQL script, so there is no routing agent, no small-talk agent and no chart
+step. Deep graph:   prepare -> sql_author -> validator -> executor -> verifier -> synthesize
+Normal graph:       prepare -> sql_author -> validator -> sqlcheck -> executor -> synthesize
+"""
 from __future__ import annotations
 
 from langgraph.graph import END, START, StateGraph
 
 from app.config import settings
 from app.graph.nodes.analysis import analysis_node
-from app.graph.nodes.chart import chart_node
 from app.graph.nodes.executor import executor_node
-from app.graph.nodes.finalize import chitchat_node, clarify_node
-from app.graph.nodes.orchestrator import orchestrator_node
 from app.graph.nodes.planner import planner_node
 from app.graph.nodes.sql_author import sql_author_node
 from app.graph.nodes.synthesize import synthesize_node
@@ -16,6 +19,9 @@ from app.graph.nodes.validator import validator_node
 from app.graph.nodes.verifier import verifier_node
 from app.graph.sqlcheck import log_check
 from app.graph.state import AgentState
+from app.observability import get_logger
+
+log = get_logger()
 
 
 def _has_rows(state: AgentState) -> bool:
@@ -35,15 +41,41 @@ def _answer_target(state: AgentState) -> str:
     return "verifier"
 
 
-def _route_after_orchestrator(state: AgentState) -> str:
-    route = state.get("route", "sql")
-    if route == "clarify":
-        return "clarify"
-    if route == "chitchat":
-        return "chitchat"
-    # Only use the Planner/ReAct loop for genuinely multi-query questions; otherwise go straight
-    # to the SQL Author (saves ~2 LLM calls on the common single-query case, no accuracy change).
-    return "planner" if state.get("multi_step") else "sql_author"
+def prepare_node(state: AgentState) -> dict:
+    """First step of every turn — deterministic, no LLM call.
+
+    Replaces the old Orchestrator agent. Every message is a request for a SQL script, so there is
+    nothing to route: this only (1) resets the per-turn working state, so nothing leaks from a
+    previous turn, and (2) sets the flags the downstream nodes read to fixed values:
+      * is_followup = there IS earlier conversation. Fails open on purpose: the SQL Author and
+        Verifier then always see the previous turns, so "change the default to monthly" can edit
+        the script given before. (Wrongly hiding history is the costly error; showing it is cheap.)
+      * needs_analysis / multi_step / wants_chart = False — one script carries all the logic, and
+        the script itself is the deliverable (no separate analysis, multi-query or chart step).
+      * route = "sql" — kept because the API reports it.
+    """
+    log.info("Q: %s", state.get("question", ""))
+    return {
+        "route": "sql",
+        "needs_analysis": False,
+        "multi_step": False,
+        "wants_chart": False,
+        "chart_type": "auto",
+        "plan": "",
+        "clarify_question": "",
+        "is_followup": bool(state.get("history")),
+        # reset per-turn working state
+        "chart": {},
+        "steps": [],
+        "rejected_steps": [],
+        "tried_sql": [],
+        "query_count": 0,
+        "retry_count": 0,
+        "verify_retry_count": 0,
+        "validation_error": "",
+        "exec_error": "",
+        "verify_feedback": "",
+    }
 
 
 def _route_after_planner(state: AgentState) -> str:
@@ -100,13 +132,9 @@ def _route_after_verifier(state: AgentState) -> str:
     return "synthesize"
 
 
-def _route_after_synthesize(state: AgentState) -> str:
-    return "chart" if state.get("wants_chart") else END
-
-
 def build_graph():
     g = StateGraph(AgentState)
-    g.add_node("orchestrator", orchestrator_node)
+    g.add_node("prepare", prepare_node)
     g.add_node("planner", planner_node)
     g.add_node("sql_author", sql_author_node)
     g.add_node("validator", validator_node)
@@ -114,16 +142,9 @@ def build_graph():
     g.add_node("analysis", analysis_node)
     g.add_node("synthesize", synthesize_node)
     g.add_node("verifier", verifier_node)
-    g.add_node("chart", chart_node)
-    g.add_node("clarify", clarify_node)
-    g.add_node("chitchat", chitchat_node)
 
-    g.add_edge(START, "orchestrator")
-    g.add_conditional_edges(
-        "orchestrator",
-        _route_after_orchestrator,
-        {"clarify": "clarify", "chitchat": "chitchat", "planner": "planner", "sql_author": "sql_author"},
-    )
+    g.add_edge(START, "prepare")
+    g.add_edge("prepare", "sql_author")
     g.add_conditional_edges(
         "planner",
         _route_after_planner,
@@ -156,10 +177,7 @@ def build_graph():
     g.add_conditional_edges(
         "verifier", _route_after_verifier, {"sql_author": "sql_author", "synthesize": "synthesize"}
     )
-    g.add_conditional_edges("synthesize", _route_after_synthesize, {"chart": "chart", END: END})
-    g.add_edge("chart", END)
-    g.add_edge("clarify", END)
-    g.add_edge("chitchat", END)
+    g.add_edge("synthesize", END)
     return g.compile()
 
 
@@ -191,15 +209,6 @@ def sqlcheck_node(state: AgentState) -> dict:
     return {"verify_ok": not concerns}
 
 
-def _fast_route_after_orchestrator(state: AgentState) -> str:
-    route = state.get("route", "sql")
-    if route == "clarify":
-        return "clarify"
-    if route == "chitchat":
-        return "chitchat"
-    return "sql_author"
-
-
 def _fast_route_after_validator(state: AgentState) -> str:
     # Unsafe or unparseable SQL is still retried — that guard is not a speed/accuracy trade, it
     # is what keeps the query read-only.
@@ -219,28 +228,21 @@ def _fast_route_after_executor(state: AgentState) -> str:
 
 
 def build_fast_graph():
-    """Normal mode: orchestrator -> sql_author -> validator -> executor -> synthesize -> [chart].
+    """Normal mode: prepare -> sql_author -> validator -> sqlcheck -> executor -> synthesize.
 
     Measured ~2-3s versus ~52s for the full graph. Correct on simple questions (8/8 in testing);
     weaker on complex ones, which is why the two modes are offered separately.
     """
     g = StateGraph(AgentState)
-    g.add_node("orchestrator", orchestrator_node)
+    g.add_node("prepare", prepare_node)
     g.add_node("sql_author", sql_author_node)
     g.add_node("validator", validator_node)
     g.add_node("sqlcheck", sqlcheck_node)
     g.add_node("executor", executor_node)
     g.add_node("synthesize", synthesize_node)
-    g.add_node("chart", chart_node)
-    g.add_node("clarify", clarify_node)
-    g.add_node("chitchat", chitchat_node)
 
-    g.add_edge(START, "orchestrator")
-    g.add_conditional_edges(
-        "orchestrator",
-        _fast_route_after_orchestrator,
-        {"clarify": "clarify", "chitchat": "chitchat", "sql_author": "sql_author"},
-    )
+    g.add_edge(START, "prepare")
+    g.add_edge("prepare", "sql_author")
     g.add_edge("sql_author", "validator")
     g.add_conditional_edges(
         "validator",
@@ -253,8 +255,5 @@ def build_fast_graph():
         _fast_route_after_executor,
         {"sql_author": "sql_author", "synthesize": "synthesize"},
     )
-    g.add_conditional_edges("synthesize", _route_after_synthesize, {"chart": "chart", END: END})
-    g.add_edge("chart", END)
-    g.add_edge("clarify", END)
-    g.add_edge("chitchat", END)
+    g.add_edge("synthesize", END)
     return g.compile()

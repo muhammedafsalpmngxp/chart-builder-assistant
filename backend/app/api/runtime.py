@@ -32,7 +32,7 @@ def _log_usage_table() -> None:
     try:
         rows = get_usage_report()
         if not rows:
-            return  # chitchat/clarify with no model call, or a turn that failed before any call
+            return  # a turn that failed before any model call
         log.info("LLM usage this turn:")
         log.info(
             "  %-13s %-26s %5s %8s %8s %8s",
@@ -114,9 +114,9 @@ class Runtime:
         Without this the whole 30-odd seconds lands on whoever asks the first question, which
         looks like the app is broken rather than warming up.
 
-        Both tiers are warmed because they are separate clients and the FAST one runs first in
-        every turn (the Orchestrator routes before anything else). Warming only the main tier
-        would leave the first real question still paying for the fast client.
+        Both tiers are warmed because they are separate clients (Normal mode runs every agent on
+        the FAST client). Warming only the main tier would leave the first Normal-mode question
+        still paying for the fast client.
 
         Never raises and never blocks readiness: a provider that is down at boot must not stop the
         server starting, since /api/ready reports on the DATABASE and schema. Set LLM_WARMUP=false
@@ -201,7 +201,7 @@ class Runtime:
                 # The fallback exists for a runtime that cannot stream AT ALL. Once chunks have
                 # arrived, streaming plainly works — so the failure came from inside the graph, and
                 # re-running is pointless: the same prompt fails at the same step. Observed on a
-                # context-length failure, the entire turn re-ran (orchestrator, SQL author,
+                # context-length failure, the entire turn re-ran (SQL author,
                 # validator, and a second 500-row query) and failed again 7s later, doubling the
                 # latency, the LLM spend and the database load before the user saw anything.
                 if progressed:

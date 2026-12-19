@@ -160,7 +160,7 @@ def _export_token(result: dict) -> str | None:
     # REJECTED query instead of the approved one.)
     step = final_step(result)
     if not step or not step.get("sql"):
-        return None  # chitchat / clarify / a turn that retrieved nothing: nothing to export
+        return None  # a turn that ran no script: nothing to export
     return export_svc.make_token(step["sql"])
 
 
@@ -203,7 +203,6 @@ def _build_response(req: ChatRequest, result: dict, elapsed: float) -> ChatRespo
 # column, query or agent name. Steps not listed here (internal checks) emit nothing, so the
 # previous message simply stays on screen.
 STAGE_LABELS = {
-    "orchestrator": "Understanding your question",
     "planner": "Planning the steps",
     "sql_author": "Preparing the query",
     "validator": "Checking the query is safe",
@@ -211,7 +210,6 @@ STAGE_LABELS = {
     "analysis": "Analysing the results",
     "verifier": "Verifying the numbers",
     "synthesize": "Writing the answer",
-    "chart": "Building the chart",
 }
 
 
@@ -347,7 +345,7 @@ async def chat_stream(req: ChatRequest) -> StreamingResponse:
                 "mode": req.mode,
                 "latency_seconds": round(elapsed, 2),
                 "chart": chart.model_dump() if chart is not None else None,
-                # None on chitchat/clarify, so the client can show an Export control purely on
+                # None when no script ran, so the client can show an Export control purely on
                 # "did this turn produce data?" without special-casing any route.
                 "export_token": _export_token(result),
             },

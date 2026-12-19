@@ -3,7 +3,7 @@
 VOICE IS A WRAPPER, NOT A PIPELINE CHANGE
 -----------------------------------------
 Nothing in this module touches the agent graph. Speech becomes text, that text goes through the
-EXACT same /api/chat/stream flow (orchestrator -> sql_author -> validator -> executor -> verifier
+EXACT same /api/chat/stream flow (prepare -> sql_author -> validator -> executor -> verifier
 -> synthesize), and the finished answer text is turned back into audio. Retrieval, SQL generation
 and answering are byte-identical whether the question arrived typed or spoken.
 

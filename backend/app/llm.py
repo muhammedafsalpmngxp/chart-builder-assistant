@@ -41,13 +41,11 @@ def _agent_label(system: str) -> str:
             from app.graph import prompts as p  # deferred: avoids any import cycle
 
             _PROMPT_LABELS = {
-                id(p.ORCHESTRATOR_SYSTEM): "orchestrator",
                 id(p.PLANNER_SYSTEM): "planner",
                 id(p.SQL_AUTHOR_SYSTEM): "sql_author",
                 id(p.ANALYSIS_SYSTEM): "analysis",
                 id(p.SYNTHESIZE_SYSTEM): "synthesize",
                 id(p.VERIFIER_SYSTEM): "verifier",
-                id(p.CHITCHAT_SYSTEM): "chitchat",
             }
         except Exception:  # noqa: BLE001 - logging must never break a request
             _PROMPT_LABELS = {}
@@ -73,20 +71,13 @@ def _agent_label(system: str) -> str:
 #                              synthesizer prompts, so every extra sentence is paid three times.
 #   synthesize  low/medium   - instruction-following over already-verified data; it derives
 #                              nothing. Its prompt fights verbosity in a dozen places.
-#   orchestrator low/low   - DEEP MODE ONLY; normal mode still routes on the fast tier and so
-#                            sends neither parameter. It classifies one short message into a
-#                            fixed JSON object, so there is nothing to reason about at
-#                            length - it is here because the cheap model was measurably
-#                            worse at that classification, not because it needs depth. Low
-#                            verbosity because the reply IS that JSON and nothing else.
-# Agents absent from this map (planner, chitchat) are hardcoded fast=True and so never reach
-# a reasoning model at all.
+# Agents absent from this map (planner) are hardcoded fast=True and so never reach a reasoning
+# model at all.
 _AGENT_TUNING: dict[str, tuple[str, str]] = {
     "sql_author": ("high", "low"),
     "verifier": ("high", "low"),
     "analysis": ("medium", "medium"),
     "synthesize": ("low", "medium"),
-    "orchestrator": ("low", "low"),
 }
 
 
@@ -165,8 +156,8 @@ def _record_usage(system: str, fast: bool, resp) -> None:
 def get_usage_report() -> list[dict]:
     """One aggregated row per agent for the current thread's turn, in first-call order.
 
-    Only agents that actually ran appear — the deterministic nodes (validator, executor, chart,
-    clarify) never call an LLM, so they are absent by construction rather than shown as zero.
+    Only agents that actually ran appear — the deterministic nodes (prepare, validator, executor,
+    sqlcheck) never call an LLM, so they are absent by construction rather than shown as zero.
     """
     by_agent: dict[str, dict] = {}
     for call in getattr(_usage, "calls", []) or []:
@@ -243,7 +234,7 @@ def chat(system: str, user: str, temperature: float = 0.0, fast: bool = False) -
     """One-shot system+user call, returns the raw text content."""
     messages = [SystemMessage(content=system), HumanMessage(content=user)]
     # Names this call's span after the agent making it, so a trace reads
-    # "orchestrator / sql_author / analysis / verifier / synthesize" instead of five identical
+    # "sql_author / verifier / synthesize" instead of several identical
     # "ChatOpenAI" entries. Reuses the label _log_call already derives - nothing new to maintain.
     # Deferred import: app.tracing imports app.config, and importing it at module scope here
     # would add a cycle risk for no benefit.
