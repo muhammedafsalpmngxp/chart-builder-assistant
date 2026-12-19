@@ -1,0 +1,16 @@
+{"question": "How many wells are there?", "expect_tables": ["well.well_master"], "notes": "well_master is one row per well (8,510 rows, 8,510 distinct well_id as of Dec 2026), so COUNT(*) and COUNT(DISTINCT well_id) agree."}
+{"question": "List 5 wells.", "expect_tables": ["well.well_master"], "notes": "Must de-duplicate by well_id (ROW_NUMBER or DISTINCT) then TOP 5."}
+{"question": "How many wells are completed?", "expect_tables": ["well.well_master"], "notes": "eng_completion_date IS NOT NULL, counted DISTINCT well_id."}
+{"question": "Which wells are completed?", "expect_tables": ["well.well_master"], "notes": "eng_completion_date IS NOT NULL; de-duplicated list."}
+{"question": "How many wells are there per project?", "expect_tables": ["project.project_mstr", "well.well_master"], "notes": "TRAP: join well_master.project_id (uniqueidentifier) to project_mstr.AccountId, NOT project_mstr_id. Also de-duplicate wells."}
+{"question": "List all projects.", "expect_tables": ["project.project_mstr"], "notes": "Simple list; 19 rows."}
+{"question": "Show the latest overall progress for each well.", "expect_tables": ["well.well_progress"], "notes": "ROW_NUMBER partitioned by well_id ordered by week_number DESC; progress is a 0-1 fraction."}
+{"question": "What is the average overall progress across all wells?", "expect_tables": ["well.well_progress"], "notes": "Average of the LATEST row per well, not of every weekly row."}
+{"question": "Which wells are FLAF-ready?", "expect_tables": ["well.well_master"], "notes": "flaf_issue_date IS NOT NULL."}
+{"question": "List the rigs.", "expect_tables": ["well.rig"], "notes": "21 rows; simple lookup."}
+{"question": "How many wells per rig?", "expect_tables": ["well.well_master", "well.rig"], "notes": "Join rig_id; de-duplicate wells before counting."}
+{"question": "List the well types.", "expect_tables": ["well.well_type"], "notes": "Lookup; well_master.well_type_id -> well_type.id."}
+{"question": "Which wells have a rig-on date recorded?", "expect_tables": ["well.well_master"], "notes": "rig_on_date IS NOT NULL. There is no expected/target rig-on column in this DB."}
+{"question": "Show wells with their status.", "expect_tables": ["well.well_master", "well.well_status"], "notes": "Join status_id -> well_status. NOTE: status_id is NULL for every row, so expect empty/unknown - the answer must say so honestly, not claim there are none."}
+{"question": "List the drilling sequence.", "expect_tables": ["dsq.drilling_sequence"], "notes": "Separate schema; confirms non-well schemas are reachable."}
+{"question": "Show each well with its project and latest progress.", "expect_tables": ["well.well_master", "project.project_mstr", "well.well_progress"], "notes": "Complex: de-duplicate wells, GUID join to AccountId, latest progress row per well."}
