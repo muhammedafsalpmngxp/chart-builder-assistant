@@ -56,6 +56,20 @@ def _log_usage_table() -> None:
         pass
 
 
+
+def _warmup_temperature() -> float | None:
+    """The temperature the warm-up probe sends: the same rule chat() applies.
+
+    With OPENAI_IGNORES_TEMPERATURE=true on OpenAI (every tier runs OPENAI_MODEL), no temperature
+    is sent - a model that accepts only its default would otherwise reject the probe with HTTP 400
+    and the warm-up would fail, leaving the first question to pay the client setup.
+    """
+    from app.llm import _is_openai
+
+    if settings.reasoning_ignores_temperature and _is_openai():
+        return None
+    return 0.0
+
 class Runtime:
     def __init__(self) -> None:
         self.schema: str = ""
@@ -136,7 +150,7 @@ class Runtime:
             try:
                 # Deliberately NOT chat(): that would record the call in the per-turn token
                 # accounting and name a Langfuse span after an agent that never ran.
-                get_llm(0.0, fast).invoke(probe)
+                get_llm(_warmup_temperature(), fast).invoke(probe)
             except Exception as exc:  # noqa: BLE001
                 log.warning(
                     "API startup: %s-tier LLM warm-up failed (%s) - the first question will pay "
