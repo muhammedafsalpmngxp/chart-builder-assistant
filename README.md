@@ -1,15 +1,69 @@
 # Al-Tasnim Intelligent SQL Chatbot
 
-An **AI agentic orchestration platform** (LangGraph) that answers natural-language questions about
-the Al-Tasnim drilling database (MS SQL). It plans, generates SQL, retrieves data **read-only
-(SELECT only)**, analyzes/predicts, independently verifies its own answer, and can draw a chart
-when asked — over a terminal, an HTTP API, or a web chat UI ([frontend/](frontend/)).
+An **AI agentic orchestration platform** (LangGraph) that turns a natural-language question — or a
+full KPI / report specification — about the Al-Tasnim drilling database (MS SQL) into a
+**ready-to-run, read-only T-SQL script**. Every script is safety-checked, **test-run against the
+database**, and (in Deep mode) independently verified against the request before it is returned —
+over a terminal, an HTTP API, or a web chat UI ([frontend/](frontend/)).
+
+**The answer is the SQL script itself** — not a worded summary of the rows, and not a chart. Copy it
+into SSMS, a report, or a dashboard tile and run it there.
 
 The LLM provider is configurable (`LLM_PROVIDER` in `.env`): **local** (Qwen3 via Ollama) or
 **OpenAI**. **This deployment currently runs on OpenAI** — **every agent runs on
 `OPENAI_MODEL`** (currently `gpt-6-luna`). `OPENAI_FAST_MODEL` is ignored. The "fast tier" flag
 still exists, but on OpenAI it only means a call is sent without `reasoning_effort`/`verbosity`
 (Planner, Chitchat, and every agent in **Normal** mode).
+
+## What you get: a SQL script
+
+Ask a short question, or paste a full specification (role, source tables, parameters with
+defaults, data-cleaning rules, population, flags with priorities, output columns, worked scenarios).
+The assistant follows the specification **exactly** — it adds nothing and relaxes nothing — and
+returns one script in a fixed house style:
+
+```sql
+-- <title of what the script returns>
+
+DECLARE @start_date DATE = DATEFROMPARTS(YEAR(GETDATE()), 1, 1);   -- the request's parameters,
+DECLARE @end_date   DATE = CAST(GETDATE() AS DATE);                -- with its stated defaults
+DECLARE @mode       VARCHAR(10) = 'total';
+
+SET NOCOUNT ON;
+
+DROP TABLE IF EXISTS #Periods, #Pop;                               -- only for multi-step logic
+
+SELECT ... INTO #Periods FROM [AlTasnimBI].[dbo].[fn_GetPeriods](@start_date, @end_date, @mode) ...;
+SELECT ... INTO #Pop     FROM [AlTasnimBI].[well].[well_master] wm ...;
+
+SELECT p.period_label AS [Period], COUNT(...) AS [Result_Name]     -- ONE final, row-returning SELECT
+FROM #Periods p LEFT JOIN #Pop w ON ...
+GROUP BY p.seq, p.period_label
+ORDER BY p.seq;
+```
+
+A simple question gets a small script — a title, `SET NOCOUNT ON;` and one `SELECT`:
+
+```sql
+-- Well Count
+
+SET NOCOUNT ON;
+
+SELECT COUNT(*) AS [Well_Count]
+FROM [AlTasnimBI].[well].[well_master] wm;
+```
+
+Notes:
+- **Use Deep Search for full specifications.** Only Deep mode runs the Verifier, which checks the
+  script rule by rule against the specification (operators, day counts, priorities, output columns,
+  worked scenarios) and checks the test-run result is plausible (e.g. a cumulative series never
+  decreases). Normal mode runs only a quick deterministic check.
+- A script that runs but could not be fully verified is still returned, headed by a
+  `-- ⚠ NOT FULLY VERIFIED` comment.
+- **Export** (Excel / Word) downloads the result of that same script.
+- The prompts are general: nothing in the code is specific to one KPI. The output style is taught
+  by one format example in [`backend/domain/few_shots.md`](backend/domain/few_shots.md), labelled
+  "copy the structure, never the business logic".
 
 ## How it works — agents vs. nodes
 
@@ -21,21 +75,21 @@ database call, and the chart builder always behave the same way for the same inp
 
 | Agent | Role |
 |---|---|
-| **Orchestrator** | Understands the question: route (data / clarify / chitchat), whether analysis is needed, whether a chart was asked for, whether it needs several queries |
-| **Planner** | ReAct controller — for multi-part questions, decides "fetch more" or "answer now" |
-| **SQL Author** | Writes one read-only T-SQL `SELECT` (knows the schema, business rules, few-shots) |
-| **Analysis** | Calculations, rankings, risk scoring, predictions — only when the question needs it |
-| **Verifier** | Independent fact-checker — runs BEFORE the answer is written; recalculates the numbers, checks the schema and business rules against the retrieved data (and Analysis's findings, if any); a rejection sends real feedback back to the SQL Author, not a reword request |
-| **Synthesizer** | Writes the final, plain-language answer — once, from data the Verifier already approved |
+| **Orchestrator** | Understands the request: route (data / clarify / chitchat). A data question or a pasted specification is always routed to SQL; analysis, multi-query and charts are switched off, because the script itself is the deliverable |
+| **Planner** | ReAct controller — kept in the graph but not used now (`multi_step` is always false: one script handles multi-step logic with #temp tables) |
+| **SQL Author** | Writes one read-only T-SQL **script** in the house style, following the request or specification exactly (knows the schema, business rules, allowed functions, few-shots) |
+| **Analysis** | Kept in the graph but not used now (`needs_analysis` is always false: every calculation is written into the script) |
+| **Verifier** | Independent reviewer (Deep mode) — checks the executed script against the request rule by rule and its test-run result for plausibility; a rejection sends one concrete fix back to the SQL Author |
+| **Synthesizer** | Returns the executed script verbatim as the answer (no LLM call, so not a character can change). Only when no script could be produced does it write a short, honest message |
 | **Chitchat** | Replies to greetings / "what can you do" — never touches the database |
 
 **⚙️ Nodes (pure code — no AI)**
 
 | Node | Role |
 |---|---|
-| **Validator** | Hard SELECT-only safety gate: blocks INSERT/UPDATE/DELETE/DDL/EXEC/`sp_`/`xp_`/`OPENROWSET`/`OPENQUERY`/multi-statement — ignoring any keyword that appears only inside a quoted string, since data is not a command |
-| **Executor** | Runs the approved query read-only, capped at `MAX_ROWS`, with a timeout |
-| **Chart** | Builds a render-ready chart straight from the executed query's own rows — only when the user asked for one, so a chart can never disagree with the answer text |
+| **Validator** | Hard read-only safety gate — allows only safe script statements (see [Safety](#safety)) and only allow-listed tables and functions; blocks writes/DDL/`EXEC`/`sp_`/`xp_`/`OPENROWSET`/`OPENQUERY`/control flow — ignoring any keyword that appears only inside a quoted string, since data is not a command |
+| **Executor** | Test-runs the approved script read-only (skipping to its final result set), capped at `MAX_ROWS`, with a timeout |
+| **Chart** | Kept in the graph but not used now (`wants_chart` is always false — the deliverable is the SQL) |
 | **Clarify** | Sends the Orchestrator's clarifying question straight back — no LLM call, so it can never be reworded into something different |
 
 Key loops — every one is bounded, so a turn always finishes:
@@ -99,7 +153,9 @@ SQL Author ──► Validator ──► Executor ──────┘
                                answer
 ```
 
-In plain words: the **Orchestrator** looks at the question first and decides what kind it is. For a
+In plain words (today `needs_analysis`, `multi_step` and `wants_chart` are always false, so the
+Planner, Analysis and Chart steps are skipped, and the Synthesizer returns the executed script): the
+**Orchestrator** looks at the question first and decides what kind it is. For a
 real data question, the **SQL Author** writes one query, the **Validator** checks it's safe, and
 the **Executor** runs it. If the question needs deeper reasoning, **Analysis** runs next; otherwise
 it's skipped. Then the **Verifier** independently checks the retrieved data (and Analysis's
@@ -311,6 +367,10 @@ When a result *is* capped, the answer says so and mentions the Export option; a 
 does not.
 
 ## Charts
+
+> **Currently switched off.** The assistant now returns SQL scripts, so the Orchestrator never sets
+> `wants_chart` and no chart is built. The chart machinery below is kept in the code, unchanged, in
+> case it is turned back on.
 
 Charts are **opt-in per question**. A normal data question returns text; a chart appears only when
 the user asks for one — "show a **donut chart** of wells per project", "**chart** the well count by
@@ -737,16 +797,31 @@ If only data or a column changed, step 2 alone is enough (adding *rows* needs no
 
 ## Safety
 
-- The app **only ever issues SELECT**. The Validator rejects any write/DDL/`EXEC`/multi-statement,
-  plus read-side risks a plain SELECT-only check would miss — `OPENROWSET`/`OPENQUERY`/
-  `OPENDATASOURCE`/`WAITFOR` and reads of `sys.sql_logins`/`sys.server_principals`. It scrubs
-  string literals and comments before scanning, so a legitimate value like
-  `WHERE remarks = 'update required'` is never mistaken for a command.
-- ⚠️ The configured login (`SA`) is a full-admin account. For production, create a dedicated
-  **read-only SQL login** and use it in `.env` — that is the real safety boundary.
-- Only the schemas listed in `ALLOWED_SCHEMAS` are visible; staging/system schemas (e.g.
-  `landing`, `dbo`) and any secret columns (password/token/credential) are excluded from what the
-  LLM can see or query.
+- The app **never modifies the database**. Every script is checked statement by statement, and
+  only these are allowed:
+  - `DECLARE @var ...;` and `SET @var = ...;`, `SET NOCOUNT ON|OFF;` (plus `DATEFIRST`,
+    `DATEFORMAT`, `ANSI_WARNINGS`, `ARITHABORT`);
+  - `SELECT ... INTO #local_temp` (never `##global` temp tables, never a real table);
+  - `CREATE [CLUSTERED|NONCLUSTERED] INDEX ... ON #local_temp(...)` and
+    `DROP TABLE IF EXISTS #local_temp, ...`;
+  - exactly **one** row-returning `SELECT`, and it must be the **last** statement.
+- Everything else is rejected: INSERT/UPDATE/DELETE/MERGE, CREATE TABLE/ALTER/DROP of real tables,
+  `EXEC` and dynamic SQL, `sp_`/`xp_`, `GO`, `IF`/`WHILE`/`BEGIN`/transactions, `USE`, `DBCC`,
+  `WAITFOR`, `OPENROWSET`/`OPENQUERY`/`OPENDATASOURCE`, and reads of `sys.sql_logins` /
+  `sys.server_principals`. A missing `;` that would hide a second statement is caught too. String
+  literals and comments are scrubbed before scanning, so `WHERE remarks = 'update required'` is
+  never mistaken for a command.
+- **Allow-lists**: only schemas in `ALLOWED_SCHEMAS`, only tables in `INCLUDED_TABLES` (when set),
+  and only functions in `INCLUDED_FUNCTIONS` may be referenced. Unqualified table names,
+  comma-joined tables, other databases (`[OtherDb].x.y`, `db..t`) and `[bracketed]` tricks are
+  rejected. Only add a function after confirming which tables it reads: a function's body can read
+  any table, so one that reads a table outside `INCLUDED_TABLES` would bypass that allow-list.
+- Temp tables are local to the connection, which is opened per query and closed afterwards, so
+  nothing a script creates outlives it.
+- ⚠️ Use a dedicated **read-only (SELECT-only) SQL login** in `.env` — that is the real safety
+  boundary. Ask the DBA to also restrict it to the allowed schemas/tables, so the database enforces
+  the allow-list too, not only the app.
+- Secret columns (password/token/credential) are excluded from what the LLM can see or query.
 
 ## Project structure
 
