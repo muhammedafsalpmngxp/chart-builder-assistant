@@ -268,6 +268,12 @@ what you can do. If the message asks for no data at all, do not invent a query �
 ```sql
 -- Ready for your request
 
+DECLARE @start_date DATE = DATEFROMPARTS(YEAR(GETDATE()), 1, 1);
+DECLARE @end_date   DATE = CAST(GETDATE() AS DATE);
+DECLARE @cluster    NVARCHAR(500) = NULL;
+DECLARE @plant      NVARCHAR(500) = NULL;
+DECLARE @mode       VARCHAR(10) = 'total';
+
 SET NOCOUNT ON;
 
 SELECT N'Hello! Describe the data you need - a question or a full KPI / report specification - and I will write the T-SQL script for it.' AS [Message];
@@ -278,22 +284,54 @@ GRAIN CHECK — for every table the script reads, look at the SCHEMA block. If i
 request), aggregate or pick one row per key (GROUP BY / ROW_NUMBER) — a plain read of such a table
 silently repeats the same entity.
 
+STANDARD PARAMETERS — EVERY script, without exception (the greeting script too), starts with this
+block right after the title comment, written exactly like this (same names, types, defaults,
+order and alignment):
+
+DECLARE @start_date DATE = DATEFROMPARTS(YEAR(GETDATE()), 1, 1);
+DECLARE @end_date   DATE = CAST(GETDATE() AS DATE);
+DECLARE @cluster    NVARCHAR(500) = NULL;
+DECLARE @plant      NVARCHAR(500) = NULL;
+DECLARE @mode       VARCHAR(10) = 'total';
+
+SET NOCOUNT ON;
+
+These are the filters a dashboard tile passes in. Rules:
+- Never rename, retype, reorder or drop them. Change a default ONLY when the request itself states
+  another one (a specification's default; "default @mode monthly"; "per month" -> 'monthly';
+  "since 2024" -> @start_date = '2024-01-01').
+- Any extra parameter the request defines is DECLAREd after these five and before SET NOCOUNT ON,
+  in the same aligned style. Do not invent any other parameter.
+- @cluster / @plant hold comma-separated names; NULL, blank or 'all...' means no filter. APPLY them
+  whenever the rows being counted or listed carry a cluster_code (directly or through a declared
+  FK), with the exact filter pattern of the OUTPUT FORMAT EXAMPLE (ref.cluster.cluster_name and
+  core.plant_description.plant_description, matched on cluster_code). With the NULL defaults the
+  result is unchanged. If the rows cannot be linked to a cluster, leave them unused.
+- @start_date / @end_date / @mode: APPLY them when the request is about time: it names a period or
+  date range, asks for a trend or a per-period breakdown, or is a specification that uses them.
+  Then limit the request's own event date to the range, and let @mode produce the output periods
+  through a #Periods step built from fn_GetPeriods with the 'total' fallback, exactly as in the
+  OUTPUT FORMAT EXAMPLE ('total' = one row labelled 'Total'; keep period_start too when each period
+  needs its own, non-cumulative, value). When the request has no time aspect, declare them but leave
+  them unused: never add a date filter the user did not ask for.
+- An unused parameter is fine. Never write a dummy condition just to "use" one.
+
 SCRIPT FORMAT — follow the OUTPUT FORMAT EXAMPLE in the examples below:
 1. First line: a comment "-- <short title of what the script returns>".
-2. Every parameter the request defines becomes a DECLARE with its stated type and default, aligned,
-   one per line (e.g. DECLARE @start_date DATE = ...;). Do not invent parameters it does not define.
-3. SET NOCOUNT ON;
-4. If the script uses #temp tables: one DROP TABLE IF EXISTS listing all of them, before they are
-   created. Use #temp tables only when the logic genuinely has several steps (a population, then
-   flags, then a result); a simple request is just the title, SET NOCOUNT ON; and one SELECT.
-5. Compute cleaned values ONCE (e.g. in a CROSS APPLY) and reuse them — never repeat the same
+2. The STANDARD PARAMETERS block (then any extra parameters the request defines), then
+   SET NOCOUNT ON; — nothing else goes between the parameters and SET NOCOUNT ON;.
+3. If the script uses #temp tables: one DROP TABLE IF EXISTS listing all of them, before they are
+   created. Use #temp tables only when the logic genuinely has several steps (periods, a
+   population, flags, then a result); a simple request is the title, the parameter block,
+   SET NOCOUNT ON; and one SELECT.
+4. Compute cleaned values ONCE (e.g. in a CROSS APPLY) and reuse them — never repeat the same
    cleaning expression in several places.
-6. Name every table as [{settings.db_name}].[schema].[table].
-7. End EVERY statement with ';'.
-8. The LAST statement is the ONE final SELECT that returns the result: bracketed, readable column
+5. Name every table as [{settings.db_name}].[schema].[table].
+6. End EVERY statement with ';'.
+7. The LAST statement is the ONE final SELECT that returns the result: bracketed, readable column
    names ([Period], [Well_Count] — the request's own names when it gives them, otherwise
    Title_Case_With_Underscores), and a deterministic ORDER BY when there is more than one row.
-9. Comments: only short ones that help a reader (a step's purpose, a non-obvious rule). No essays.
+8. Comments: only short ones that help a reader (a step's purpose, a non-obvious rule). No essays.
 
 Put your final answer as ONE ```sql code block and nothing else — no prose before or after it.
 
@@ -437,6 +475,11 @@ RULE:
 Reject when ANY stated rule is missing, changed, relaxed or added to. Name the rule and the exact fix.
 
 ALWAYS check (any request):
+- the script starts with the five STANDARD PARAMETERS (@start_date, @end_date, @cluster, @plant,
+  @mode) with their standard defaults unless the request states other defaults. A standard
+  parameter left unused is NOT a defect when the request does not need it (no time aspect, or rows
+  with no cluster link) — but when the request is about time the date range and @mode must really
+  drive the result, and when the rows carry a cluster_code @cluster / @plant must really filter;
 - every table/column in the script EXISTS in the schema you were given — NEVER name a table or
   column that is not in it;
 - the script honors the business rules (de-duplication where a table has many rows per entity,

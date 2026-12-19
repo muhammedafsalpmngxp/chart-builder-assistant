@@ -7,10 +7,12 @@ ever disagrees with it, the SCHEMA block wins.
 OUTPUT FORMAT EXAMPLE — copy the STRUCTURE and STYLE, never the business logic.
 ================================================================================================
 This script was written for one specific KPI specification. Its conditions, flags, thresholds,
-parameters and column names belong to THAT specification only — never carry any of them into a
-different request. What to copy is the shape:
+population and column names belong to THAT specification only — never carry any of them into a
+different request. (Its five DECLAREs are the exception: they are the STANDARD PARAMETERS that
+every script starts with, and its @cluster / @plant filter and #Periods step are the standard way
+to apply them.) What to copy is the shape:
   * a "-- <title>" comment on the first line;
-  * the request's parameters as aligned DECLAREs with their defaults;
+  * the five STANDARD PARAMETERS (then the request's own extra parameters) as aligned DECLAREs;
   * SET NOCOUNT ON; then DROP TABLE IF EXISTS for every #temp table the script creates;
   * one #temp table per logical step, cleaned values computed once (CROSS APPLY) and reused;
   * CREATE CLUSTERED INDEX on a #temp table's join key when later steps join on it;
@@ -185,8 +187,11 @@ ORDER BY p.seq;
 ```
 
 ================================================================================================
-LOGIC EXAMPLES — simple requests (question -> script). A simple request needs no parameters and
-no #temp tables: a title, SET NOCOUNT ON; and one final SELECT.
+LOGIC EXAMPLES — question -> script. EVERY script starts with the same five STANDARD PARAMETERS,
+even when the request does not use them. @cluster / @plant filter whenever the rows carry a
+cluster_code (the NULL defaults leave the result unchanged); the date range and @mode are applied
+only when the request is about time. A simple request needs no #temp tables: the title, the
+parameter block, SET NOCOUNT ON; and one final SELECT.
 ================================================================================================
 De-duplicate ONLY where the SCHEMA block marks a table "⚠ MANY ROWS PER <key>". Do not add a
 GROUP BY to a table that carries no such marker. well.well_master is one row per well.
@@ -195,26 +200,77 @@ Q: How many wells are there?
 ```sql
 -- Well Count
 
+DECLARE @start_date DATE = DATEFROMPARTS(YEAR(GETDATE()), 1, 1);
+DECLARE @end_date   DATE = CAST(GETDATE() AS DATE);
+DECLARE @cluster    NVARCHAR(500) = NULL;
+DECLARE @plant      NVARCHAR(500) = NULL;
+DECLARE @mode       VARCHAR(10) = 'total';
+
 SET NOCOUNT ON;
 
 SELECT COUNT(*) AS [Well_Count]
-FROM [AlTasnimBI].[well].[well_master] wm;
+FROM [AlTasnimBI].[well].[well_master] wm
+WHERE (@cluster IS NULL
+       OR LTRIM(RTRIM(@cluster)) = N''
+       OR LOWER(LTRIM(RTRIM(@cluster))) IN (N'all', N'all cluster', N'all clusters')
+       OR EXISTS (
+          SELECT 1 FROM [AlTasnimBI].[ref].[cluster] cl
+          WHERE cl.cluster_code = wm.cluster_code
+            AND LOWER(LTRIM(RTRIM(cl.cluster_name))) IN (SELECT LOWER(LTRIM(RTRIM(value))) FROM STRING_SPLIT(@cluster, N','))))
+  AND (@plant IS NULL
+       OR LTRIM(RTRIM(@plant)) = N''
+       OR LOWER(LTRIM(RTRIM(@plant))) IN (N'all', N'all plant', N'all plants')
+       OR EXISTS (
+          SELECT 1 FROM [AlTasnimBI].[core].[plant_description] pd
+          WHERE pd.cluster_code = wm.cluster_code
+            AND LOWER(LTRIM(RTRIM(pd.plant_description))) IN (SELECT LOWER(LTRIM(RTRIM(value))) FROM STRING_SPLIT(@plant, N','))));
 ```
+-- No time aspect: @start_date / @end_date / @mode are declared but not used. well_master carries
+-- cluster_code, so @cluster / @plant filter it.
 
 Q: How many wells are completed?
 ```sql
 -- Completed Wells
 
+DECLARE @start_date DATE = DATEFROMPARTS(YEAR(GETDATE()), 1, 1);
+DECLARE @end_date   DATE = CAST(GETDATE() AS DATE);
+DECLARE @cluster    NVARCHAR(500) = NULL;
+DECLARE @plant      NVARCHAR(500) = NULL;
+DECLARE @mode       VARCHAR(10) = 'total';
+
 SET NOCOUNT ON;
 
 SELECT COUNT(*) AS [Completed_Wells]
 FROM [AlTasnimBI].[well].[well_master] wm
-WHERE wm.eng_completion_date IS NOT NULL;
+WHERE wm.eng_completion_date IS NOT NULL
+  AND wm.rig_off_date IS NOT NULL
+  AND (@cluster IS NULL
+       OR LTRIM(RTRIM(@cluster)) = N''
+       OR LOWER(LTRIM(RTRIM(@cluster))) IN (N'all', N'all cluster', N'all clusters')
+       OR EXISTS (
+          SELECT 1 FROM [AlTasnimBI].[ref].[cluster] cl
+          WHERE cl.cluster_code = wm.cluster_code
+            AND LOWER(LTRIM(RTRIM(cl.cluster_name))) IN (SELECT LOWER(LTRIM(RTRIM(value))) FROM STRING_SPLIT(@cluster, N','))))
+  AND (@plant IS NULL
+       OR LTRIM(RTRIM(@plant)) = N''
+       OR LOWER(LTRIM(RTRIM(@plant))) IN (N'all', N'all plant', N'all plants')
+       OR EXISTS (
+          SELECT 1 FROM [AlTasnimBI].[core].[plant_description] pd
+          WHERE pd.cluster_code = wm.cluster_code
+            AND LOWER(LTRIM(RTRIM(pd.plant_description))) IN (SELECT LOWER(LTRIM(RTRIM(value))) FROM STRING_SPLIT(@plant, N','))));
 ```
+-- Completed = eng_completion_date AND rig_off_date both set (business rules). "Completed" with no
+-- period named is all-time: no date filter is added.
 
 Q: How many wells are there per project?
 ```sql
 -- Wells per Project
+
+DECLARE @start_date DATE = DATEFROMPARTS(YEAR(GETDATE()), 1, 1);
+DECLARE @end_date   DATE = CAST(GETDATE() AS DATE);
+DECLARE @cluster    NVARCHAR(500) = NULL;
+DECLARE @plant      NVARCHAR(500) = NULL;
+DECLARE @mode       VARCHAR(10) = 'total';
 
 SET NOCOUNT ON;
 
@@ -224,6 +280,20 @@ SELECT p.project_id   AS [Project_Id],
 FROM [AlTasnimBI].[well].[well_master] wm
 JOIN [AlTasnimBI].[project].[project_mstr] p
     ON p.project_id = wm.project_id
+WHERE (@cluster IS NULL
+       OR LTRIM(RTRIM(@cluster)) = N''
+       OR LOWER(LTRIM(RTRIM(@cluster))) IN (N'all', N'all cluster', N'all clusters')
+       OR EXISTS (
+          SELECT 1 FROM [AlTasnimBI].[ref].[cluster] cl
+          WHERE cl.cluster_code = wm.cluster_code
+            AND LOWER(LTRIM(RTRIM(cl.cluster_name))) IN (SELECT LOWER(LTRIM(RTRIM(value))) FROM STRING_SPLIT(@cluster, N','))))
+  AND (@plant IS NULL
+       OR LTRIM(RTRIM(@plant)) = N''
+       OR LOWER(LTRIM(RTRIM(@plant))) IN (N'all', N'all plant', N'all plants')
+       OR EXISTS (
+          SELECT 1 FROM [AlTasnimBI].[core].[plant_description] pd
+          WHERE pd.cluster_code = wm.cluster_code
+            AND LOWER(LTRIM(RTRIM(pd.plant_description))) IN (SELECT LOWER(LTRIM(RTRIM(value))) FROM STRING_SPLIT(@plant, N','))))
 GROUP BY p.project_id, p.project_name
 ORDER BY [Well_Count] DESC, p.project_id;
 ```
@@ -235,6 +305,12 @@ Q: How many wells are in each cluster?
 ```sql
 -- Wells per Cluster
 
+DECLARE @start_date DATE = DATEFROMPARTS(YEAR(GETDATE()), 1, 1);
+DECLARE @end_date   DATE = CAST(GETDATE() AS DATE);
+DECLARE @cluster    NVARCHAR(500) = NULL;
+DECLARE @plant      NVARCHAR(500) = NULL;
+DECLARE @mode       VARCHAR(10) = 'total';
+
 SET NOCOUNT ON;
 
 SELECT c.cluster_name AS [Cluster],
@@ -242,6 +318,20 @@ SELECT c.cluster_name AS [Cluster],
 FROM [AlTasnimBI].[well].[well_master] wm
 LEFT JOIN [AlTasnimBI].[ref].[cluster] c
     ON c.cluster_code = wm.cluster_code
+WHERE (@cluster IS NULL
+       OR LTRIM(RTRIM(@cluster)) = N''
+       OR LOWER(LTRIM(RTRIM(@cluster))) IN (N'all', N'all cluster', N'all clusters')
+       OR EXISTS (
+          SELECT 1 FROM [AlTasnimBI].[ref].[cluster] cl
+          WHERE cl.cluster_code = wm.cluster_code
+            AND LOWER(LTRIM(RTRIM(cl.cluster_name))) IN (SELECT LOWER(LTRIM(RTRIM(value))) FROM STRING_SPLIT(@cluster, N','))))
+  AND (@plant IS NULL
+       OR LTRIM(RTRIM(@plant)) = N''
+       OR LOWER(LTRIM(RTRIM(@plant))) IN (N'all', N'all plant', N'all plants')
+       OR EXISTS (
+          SELECT 1 FROM [AlTasnimBI].[core].[plant_description] pd
+          WHERE pd.cluster_code = wm.cluster_code
+            AND LOWER(LTRIM(RTRIM(pd.plant_description))) IN (SELECT LOWER(LTRIM(RTRIM(value))) FROM STRING_SPLIT(@plant, N','))))
 GROUP BY c.cluster_name
 ORDER BY [Well_Count] DESC;
 ```
@@ -253,6 +343,12 @@ Q: List 5 wells with their names and rig-on and completion dates.
 ```sql
 -- Five Wells with Rig-On and Completion Dates
 
+DECLARE @start_date DATE = DATEFROMPARTS(YEAR(GETDATE()), 1, 1);
+DECLARE @end_date   DATE = CAST(GETDATE() AS DATE);
+DECLARE @cluster    NVARCHAR(500) = NULL;
+DECLARE @plant      NVARCHAR(500) = NULL;
+DECLARE @mode       VARCHAR(10) = 'total';
+
 SET NOCOUNT ON;
 
 SELECT TOP (5)
@@ -261,12 +357,90 @@ SELECT TOP (5)
        wm.rig_on_date         AS [Rig_On_Date],
        wm.eng_completion_date AS [Completion_Date]
 FROM [AlTasnimBI].[well].[well_master] wm
+WHERE (@cluster IS NULL
+       OR LTRIM(RTRIM(@cluster)) = N''
+       OR LOWER(LTRIM(RTRIM(@cluster))) IN (N'all', N'all cluster', N'all clusters')
+       OR EXISTS (
+          SELECT 1 FROM [AlTasnimBI].[ref].[cluster] cl
+          WHERE cl.cluster_code = wm.cluster_code
+            AND LOWER(LTRIM(RTRIM(cl.cluster_name))) IN (SELECT LOWER(LTRIM(RTRIM(value))) FROM STRING_SPLIT(@cluster, N','))))
+  AND (@plant IS NULL
+       OR LTRIM(RTRIM(@plant)) = N''
+       OR LOWER(LTRIM(RTRIM(@plant))) IN (N'all', N'all plant', N'all plants')
+       OR EXISTS (
+          SELECT 1 FROM [AlTasnimBI].[core].[plant_description] pd
+          WHERE pd.cluster_code = wm.cluster_code
+            AND LOWER(LTRIM(RTRIM(pd.plant_description))) IN (SELECT LOWER(LTRIM(RTRIM(value))) FROM STRING_SPLIT(@plant, N','))))
 ORDER BY wm.well_id;
 ```
+
+Q: How many wells were completed each month this year?
+```sql
+-- Wells Completed per Month
+
+DECLARE @start_date DATE = DATEFROMPARTS(YEAR(GETDATE()), 1, 1);
+DECLARE @end_date   DATE = CAST(GETDATE() AS DATE);
+DECLARE @cluster    NVARCHAR(500) = NULL;
+DECLARE @plant      NVARCHAR(500) = NULL;
+DECLARE @mode       VARCHAR(10) = 'monthly';
+
+SET NOCOUNT ON;
+
+DROP TABLE IF EXISTS #Periods;
+
+SET @mode = LOWER(LTRIM(RTRIM(@mode)));
+
+SELECT seq, CAST(period_label AS NVARCHAR(100)) AS period_label, period_start,
+       CASE WHEN period_end > @end_date THEN @end_date ELSE period_end END AS period_end
+INTO #Periods
+FROM (
+    SELECT seq, period_label, period_start, period_end
+    FROM [AlTasnimBI].[dbo].[fn_GetPeriods](@start_date, @end_date, @mode)
+    WHERE @mode IN ('weekly', 'monthly', 'quarterly', 'yearly')
+    UNION ALL
+    SELECT 1, 'Total', @start_date, @end_date
+    WHERE @mode = 'total'
+) x
+OPTION (MAXRECURSION 1000);
+
+SELECT
+    p.period_label   AS [Period],
+    COUNT(wm.well_id) AS [Wells_Completed]
+FROM #Periods p
+LEFT JOIN [AlTasnimBI].[well].[well_master] wm
+    ON wm.eng_completion_date BETWEEN p.period_start AND p.period_end
+   AND wm.rig_off_date IS NOT NULL
+   AND (@cluster IS NULL
+       OR LTRIM(RTRIM(@cluster)) = N''
+       OR LOWER(LTRIM(RTRIM(@cluster))) IN (N'all', N'all cluster', N'all clusters')
+       OR EXISTS (
+          SELECT 1 FROM [AlTasnimBI].[ref].[cluster] cl
+          WHERE cl.cluster_code = wm.cluster_code
+            AND LOWER(LTRIM(RTRIM(cl.cluster_name))) IN (SELECT LOWER(LTRIM(RTRIM(value))) FROM STRING_SPLIT(@cluster, N','))))
+  AND (@plant IS NULL
+       OR LTRIM(RTRIM(@plant)) = N''
+       OR LOWER(LTRIM(RTRIM(@plant))) IN (N'all', N'all plant', N'all plants')
+       OR EXISTS (
+          SELECT 1 FROM [AlTasnimBI].[core].[plant_description] pd
+          WHERE pd.cluster_code = wm.cluster_code
+            AND LOWER(LTRIM(RTRIM(pd.plant_description))) IN (SELECT LOWER(LTRIM(RTRIM(value))) FROM STRING_SPLIT(@plant, N','))))
+GROUP BY p.seq, p.period_label
+ORDER BY p.seq;
+```
+-- A time request: the date range limits the event date (eng_completion_date) and @mode makes the
+-- periods. "each month" changes ONLY the @mode default to 'monthly'; 'total' would give one row.
+-- Each period counts its own wells (period_start..period_end), so period_start is kept. The
+-- cluster / plant filter sits in the LEFT JOIN's ON so empty periods still show 0.
 
 Q: Show the latest weekly progress record for each well.
 ```sql
 -- Latest Weekly Progress per Well
+
+DECLARE @start_date DATE = DATEFROMPARTS(YEAR(GETDATE()), 1, 1);
+DECLARE @end_date   DATE = CAST(GETDATE() AS DATE);
+DECLARE @cluster    NVARCHAR(500) = NULL;
+DECLARE @plant      NVARCHAR(500) = NULL;
+DECLARE @mode       VARCHAR(10) = 'total';
 
 SET NOCOUNT ON;
 
@@ -275,7 +449,21 @@ DROP TABLE IF EXISTS #Latest;
 SELECT wp.*,
        ROW_NUMBER() OVER (PARTITION BY wp.well_id ORDER BY wp.week_number DESC) AS rn
 INTO #Latest
-FROM [AlTasnimBI].[well].[well_progress] wp;
+FROM [AlTasnimBI].[well].[well_progress] wp
+WHERE (@cluster IS NULL
+       OR LTRIM(RTRIM(@cluster)) = N''
+       OR LOWER(LTRIM(RTRIM(@cluster))) IN (N'all', N'all cluster', N'all clusters')
+       OR EXISTS (
+          SELECT 1 FROM [AlTasnimBI].[ref].[cluster] cl
+          WHERE cl.cluster_code = wp.cluster_code
+            AND LOWER(LTRIM(RTRIM(cl.cluster_name))) IN (SELECT LOWER(LTRIM(RTRIM(value))) FROM STRING_SPLIT(@cluster, N','))))
+  AND (@plant IS NULL
+       OR LTRIM(RTRIM(@plant)) = N''
+       OR LOWER(LTRIM(RTRIM(@plant))) IN (N'all', N'all plant', N'all plants')
+       OR EXISTS (
+          SELECT 1 FROM [AlTasnimBI].[core].[plant_description] pd
+          WHERE pd.cluster_code = wp.cluster_code
+            AND LOWER(LTRIM(RTRIM(pd.plant_description))) IN (SELECT LOWER(LTRIM(RTRIM(value))) FROM STRING_SPLIT(@plant, N','))));
 
 SELECT l.well_id     AS [Well_Id],
        l.well_name   AS [Well_Name],
@@ -285,11 +473,18 @@ WHERE l.rn = 1
 ORDER BY l.well_id;
 ```
 -- well.well_progress is the weekly table (many rows per well), so ROW_NUMBER() by week_number
--- picks one row per well and names WHICH row was chosen, unlike MAX().
+-- picks one row per well and names WHICH row was chosen, unlike MAX(). "Latest" is not a date
+-- range, so the date parameters stay unused.
 
 Q: List employees named Amal (or any variation like "whose name is Amal").
 ```sql
 -- Employees Named Amal
+
+DECLARE @start_date DATE = DATEFROMPARTS(YEAR(GETDATE()), 1, 1);
+DECLARE @end_date   DATE = CAST(GETDATE() AS DATE);
+DECLARE @cluster    NVARCHAR(500) = NULL;
+DECLARE @plant      NVARCHAR(500) = NULL;
+DECLARE @mode       VARCHAR(10) = 'total';
 
 SET NOCOUNT ON;
 
@@ -303,5 +498,6 @@ WHERE LOWER(e.emp_name) = 'amal'
    OR LOWER(e.emp_name) LIKE '% amal'
 ORDER BY e.emp_name;
 ```
+-- ref.employee has no link to a cluster, so all five parameters are declared but unused.
 -- When filtering by a person's name, DO NOT use a blanket LIKE '%name%' — it matches substrings
 -- (e.g. 'Jamal' when searching for 'Amal'). Use word boundaries as shown.
