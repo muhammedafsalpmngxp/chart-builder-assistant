@@ -51,6 +51,7 @@ SELECT
     wm.cluster_code,
     wm.well_type_id,
     NULLIF(LTRIM(RTRIM(wm.well_name)), '') AS well_name,
+    wm.over_all_progress_percentages AS overall_progress,   -- overall_progress was removed from well_master (DB team, 19 Dec 2026)
     d.rig_on_date,
     d.rig_off_date,
     d.eng_completion_date,
