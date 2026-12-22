@@ -2,8 +2,12 @@ import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import type { Message } from "../types";
 import { Chart } from "./Chart";
+import { CodeBlock } from "./CodeBlock";
 import { ExportMenu } from "./ExportMenu";
 import { SqlDrawer } from "./SqlDrawer";
+
+// Module-level, so the object is the same on every render and the code block keeps its state.
+const MARKDOWN_COMPONENTS = { pre: CodeBlock };
 
 interface Props {
   message: Message;
@@ -42,7 +46,9 @@ export function MessageBubble({ message, question }: Props) {
               </div>
             )}
             <div className="markdown">
-              <ReactMarkdown remarkPlugins={[remarkGfm]}>{text}</ReactMarkdown>
+              <ReactMarkdown remarkPlugins={[remarkGfm]} components={MARKDOWN_COMPONENTS}>
+                {text}
+              </ReactMarkdown>
             </div>
             {chart && <Chart spec={chart} />}
             <div className="answer-tools">

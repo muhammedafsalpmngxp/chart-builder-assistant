@@ -148,6 +148,34 @@ body {
   border-radius: 5px;
   font-size: 13px;
 }
+/* A code block with its copy button. The bar is sticky: scripts are long, and the button has to be
+   reachable from anywhere in one without scrolling back to its top. */
+.code-block { margin: 8px 0; }
+.code-bar {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  height: 0;
+  display: flex;
+  justify-content: flex-end;
+}
+.copy-button {
+  height: 28px;
+  margin: 8px 8px 0 0;
+  padding: 0 11px;
+  background: var(--panel-2);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  color: var(--text);
+  font-size: 12px;
+  font-family: inherit;
+  cursor: pointer;
+}
+.copy-button:hover, .copy-button:focus-visible { border-color: var(--accent); color: var(--accent); }
+.copy-button.copy-copied { border-color: #3fb27f; color: #3fb27f; }
+.copy-button.copy-failed { border-color: var(--danger); color: var(--danger); }
+.code-block .sql-block { margin: 0; }
+.code-block .sql-block code { background: none; padding: 0; font-size: inherit; }
 .markdown table {
   border-collapse: collapse;
   margin: 10px 0;
