@@ -69,12 +69,10 @@ class ChatRequest(BaseModel):
         ),
     )
     mode: Literal["normal", "deep"] = Field(
-        "normal",
+        "deep",
         description=(
-            "'normal' = fast path (~2-3s): no Planner, Analysis or Verifier, cheap model tier. "
-            "Best for counts, lists and simple groupings. "
-            "'deep' = full pipeline (~52s): every agent and check runs. Use for analysis, "
-            "rankings, predictions and multi-part questions."
+            "Deprecated and ignored: every question runs the full, verified pipeline. Still "
+            "accepted so that older clients keep working."
         ),
     )
 
@@ -126,8 +124,8 @@ class ChatResponse(BaseModel):
     # False when the data behind this answer did not pass independent verification. The answer
     # text also says so, but this flag lets a client flag it visually without parsing prose.
     verified: bool = True
-    # Which pipeline produced this answer, so a client can label it.
-    mode: Literal["normal", "deep"] = "deep"
+    # Always "deep" (there is one pipeline). Kept so the response shape does not change.
+    mode: Literal["deep"] = "deep"
     latency_seconds: float = 0.0
     # Present only when the user asked for a chart AND the result could honestly be plotted.
     # Independent of include_sql: chart data is business data, not internals.
@@ -176,7 +174,7 @@ class ReadyResponse(BaseModel):
 class InfoResponse(BaseModel):
     provider: str
     model: str
-    # Model used by fast-tier calls (planner, and every agent in Normal mode).
+    # Model used by fast-tier calls (only the Planner).
     # Equal to `model` when no fast model is configured.
     fast_model: str = ""
     fast_model_enabled: bool = False

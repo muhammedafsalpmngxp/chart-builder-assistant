@@ -9,9 +9,6 @@ class AgentState(TypedDict, total=False):
     question: str                 # current user question
     history: list[dict[str, str]] # prior turns: [{"user":..., "assistant":...}, ...]
     schema: str                   # schema block + value hints (injected once per run)
-    # "normal" = the short, fast pipeline. Anything else (including unset) = the full pipeline,
-    # so an old client or a malformed request always gets the thorough path, never the weak one.
-    mode: str
 
     # Set by prepare_node (deterministic) at the start of every turn. Most are now FIXED values,
     # kept because the API response and the shared routing code still read them.

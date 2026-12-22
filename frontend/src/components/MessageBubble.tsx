@@ -9,13 +9,10 @@ interface Props {
   message: Message;
   /** The question this answer came from — names the exported file. */
   question?: string;
-  /** Present only on a fast answer that can be re-asked on the thorough path. */
-  onDeepSearch?: () => void;
 }
 
-export function MessageBubble({ message, question, onDeepSearch }: Props) {
-  const { role, text, chart, sql, latency, pending, error, verified, mode, exportToken } =
-    message;
+export function MessageBubble({ message, question }: Props) {
+  const { role, text, chart, sql, latency, pending, error, verified, exportToken } = message;
 
   if (role === "user") {
     return (
@@ -63,19 +60,7 @@ export function MessageBubble({ message, question, onDeepSearch }: Props) {
               )}
             </div>
             {latency !== undefined && (
-              <div className="meta">
-                {mode && (
-                  <span className={`badge badge-${mode}`}>
-                    {mode === "deep" ? "Deep Search" : "Fast"}
-                  </span>
-                )}
-                {latency.toFixed(1)}s
-                {onDeepSearch && (
-                  <button className="rerun" onClick={onDeepSearch}>
-                    Re-run with Deep Search
-                  </button>
-                )}
-              </div>
+              <div className="meta">{latency.toFixed(1)}s</div>
             )}
           </>
         )}

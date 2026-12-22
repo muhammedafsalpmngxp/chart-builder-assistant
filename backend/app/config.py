@@ -45,7 +45,7 @@ class Settings:
 
     @property
     def fast_model(self) -> str:
-        """The model used by fast-tier calls (planner, and every agent in Normal mode).
+        """The model used by fast-tier calls (only the Planner).
 
         OpenAI: ALWAYS OPENAI_MODEL. OPENAI_FAST_MODEL is deliberately ignored, so every agent
         runs on the one configured model. The `fast` flag itself is kept, because it still

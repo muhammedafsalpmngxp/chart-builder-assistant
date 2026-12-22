@@ -71,14 +71,11 @@ def sql_author_node(state: AgentState) -> dict:
         )
     parts.append("\nWrite the T-SQL script now as ONE ```sql block.")
 
-    # Normal mode writes SQL on the cheap tier: measured 8/8 identical results on simple questions
-    # at ~1.2s vs ~4.2s. Any other mode (including unset) keeps the main model exactly as before.
     sql = extract_sql(
         chat(
             SQL_AUTHOR_SYSTEM,
             "\n".join(p for p in parts if p),
             temperature=0.0,
-            fast=state.get("mode") == "normal",
         )
     )
     log.info("SQL[q%d try%d]: %s", state.get("query_count", 0) + 1, state.get("retry_count", 0), sql.replace("\n", " "))

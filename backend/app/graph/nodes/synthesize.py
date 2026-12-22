@@ -41,9 +41,7 @@ def synthesize_node(state: AgentState) -> dict:
             "Tell the user honestly (1-2 sentences) that you couldn't produce a working SQL script "
             "for this and suggest rephrasing or adding detail. Do NOT fabricate a script."
         )
-        answer = strip_think(
-            chat(SYNTHESIZE_SYSTEM, user, temperature=0.2, fast=state.get("mode") == "normal")
-        )
+        answer = strip_think(chat(SYNTHESIZE_SYSTEM, user, temperature=0.2))
         log.info("synthesize: no script ran - writing an honest failure answer")
         # Explicit: the API treats a MISSING verify_ok as verified, so an empty-handed turn must
         # say so rather than rely on a default.

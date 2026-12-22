@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { fetchInfo, streamChat } from "./api/client";
 import { Composer } from "./components/Composer";
 import { MessageBubble } from "./components/MessageBubble";
-import type { InfoResponse, Message, Mode, Turn } from "./types";
+import type { InfoResponse, Message, Turn } from "./types";
 import { useSpeaker } from "./voice/useSpeaker";
 import { useVoiceRecorder } from "./voice/useVoiceRecorder";
 
@@ -38,11 +38,7 @@ const HISTORY_TURNS_SENT = 10;
 export default function App() {
   const [messages, setMessages] = useState<Message[]>([]);
   const [busy, setBusy] = useState(false);
-  // Defaults to visible in both modes (Fast and Deep Search share this one toggle -
-  // there is no per-mode setting, so this default applies identically to both).
   const [includeSql, setIncludeSql] = useState(true);
-  // Fast by default. Deep Search is opt-in and never switched on automatically.
-  const [deepSearch, setDeepSearch] = useState(false);
   const [info, setInfo] = useState<InfoResponse | null>(null);
   const abort = useRef<AbortController | null>(null);
   const scroller = useRef<HTMLDivElement>(null);
@@ -53,7 +49,7 @@ export default function App() {
   // asked. Neither is on the typed-question path.
   const speaker = useSpeaker();
   // speakReply=true here is what makes a spoken question get a spoken answer.
-  const recorder = useVoiceRecorder((text) => void send(text, undefined, true));
+  const recorder = useVoiceRecorder((text) => void send(text, true));
 
   useEffect(() => {
     fetchInfo().then(setInfo).catch(() => setInfo(null));
@@ -79,13 +75,11 @@ export default function App() {
   }
 
   /**
-   * `forceMode` lets an answer be re-run on the thorough path without flipping the toggle.
    * `speakReply` is true ONLY when the question arrived by voice, so a typed question stays
    * silent. The pipeline itself is identical either way — voice only supplies the text and
    * optionally reads the finished answer back.
    */
-  async function send(question: string, forceMode?: Mode, speakReply = false) {
-    const mode: Mode = forceMode ?? (deepSearch ? "deep" : "normal");
+  async function send(question: string, speakReply = false) {
     const stamp = ++seq.current;
     const userMsg: Message = { id: `u${stamp}`, role: "user", text: question };
     const replyId = `a${stamp}`;
@@ -93,9 +87,8 @@ export default function App() {
       id: replyId,
       role: "assistant",
       text: "",
-      pending: mode === "deep" ? "Deep Search — checking carefully…" : "Thinking…",
+      pending: "Thinking…",
       sql: [],
-      mode,
     };
 
     const history = historyFrom(messages);
@@ -104,7 +97,7 @@ export default function App() {
     abort.current = new AbortController();
 
     await streamChat(
-      { question, history, include_sql: includeSql, mode },
+      { question, history, include_sql: includeSql },
       {
         // The backend reports the real step it just finished. A heartbeat carries no stage, so
         // the last real one is kept and only the elapsed time ticks up.
@@ -168,7 +161,7 @@ export default function App() {
               : "connecting to the backend…"}
           </p>
         </div>
-        {/* Mode and SQL controls live on the composer, next to where you type. */}
+        {/* The SQL control lives on the composer, next to where you type. */}
       </header>
 
       <div className="transcript" ref={scroller}>
@@ -190,21 +183,11 @@ export default function App() {
               key={m.id}
               message={m}
               // The question this answer came from — used for the export file name and title.
-              // Resolved the same way onDeepSearch does: the user turn immediately before.
+              // It is the user turn immediately before.
               question={
                 m.role === "assistant" && messages[i - 1]?.role === "user"
                   ? messages[i - 1].text
                   : ""
-              }
-              // Offer a thorough re-run of the question that produced this answer. The user
-              // asks for it — the system never switches mode on its own.
-              onDeepSearch={
-                m.role === "assistant" && m.mode === "normal" && !m.pending && !busy
-                  ? () => {
-                    const asked = messages[i - 1];
-                    if (asked?.role === "user") send(asked.text, "deep");
-                  }
-                  : undefined
               }
             />
           ))
@@ -219,8 +202,6 @@ export default function App() {
         busy={busy}
         onSend={send}
         onStop={stop}
-        deepSearch={deepSearch}
-        onToggleDeepSearch={() => setDeepSearch((v) => !v)}
         showSql={includeSql}
         onToggleShowSql={() => setIncludeSql((v) => !v)}
         recorder={recorder}

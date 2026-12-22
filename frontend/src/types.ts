@@ -42,14 +42,10 @@ export interface DataPayload {
   truncated: boolean;
 }
 
-/** "normal" = fast path (~2-3s). "deep" = every agent and check runs (~52s). */
-export type Mode = "normal" | "deep";
-
 export interface ChatRequest {
   question: string;
   history: Turn[];
   include_sql: boolean;
-  mode: Mode;
 }
 
 export interface ChatResponse {
@@ -58,8 +54,8 @@ export interface ChatResponse {
   needs_analysis: boolean;
   /** False when the data behind this answer did not pass independent verification. */
   verified: boolean;
-  /** Which pipeline produced this answer. */
-  mode: Mode;
+  /** Always "deep": there is one pipeline. */
+  mode: "deep";
   latency_seconds: number;
   chart?: ChartSpec | null;
   steps?: QueryStep[] | null;
@@ -99,8 +95,6 @@ export interface Message {
   route?: Route;
   /** False when the backend could not verify the data behind this answer. */
   verified?: boolean;
-  /** Which pipeline produced this answer — shown as a badge so the two are never confused. */
-  mode?: Mode;
   /** Present only when this turn returned data; drives whether the Export control is shown. */
   exportToken?: string | null;
   /** Set while the turn is still running, cleared when `done` arrives. */

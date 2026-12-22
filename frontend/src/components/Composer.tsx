@@ -6,8 +6,6 @@ interface Props {
   busy: boolean;
   onSend: (question: string) => void;
   onStop: () => void;
-  deepSearch: boolean;
-  onToggleDeepSearch: () => void;
   showSql: boolean;
   onToggleShowSql: () => void;
   /** Voice controls. MicButton renders nothing when the backend has no voice, so the composer
@@ -51,8 +49,6 @@ export function Composer({
   busy,
   onSend,
   onStop,
-  deepSearch,
-  onToggleDeepSearch,
   showSql,
   onToggleShowSql,
   recorder,
@@ -88,13 +84,6 @@ export function Composer({
 
       <div className="composer-bar">
         <div className="composer-pills">
-          <Pill
-            active={deepSearch}
-            onClick={onToggleDeepSearch}
-            icon="◈"
-            label="Deep Search"
-            title="Run every check — slower, but the numbers are independently verified"
-          />
           <Pill
             active={showSql}
             onClick={onToggleShowSql}

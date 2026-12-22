@@ -17,7 +17,7 @@ from typing import Any, Callable
 from app.config import settings
 from app.db.connection import ping
 from app.db.introspect import build_schema_text, build_value_hints
-from app.graph.build import build_fast_graph, build_graph
+from app.graph.build import build_graph
 from app.llm import get_usage_report, start_usage_tracking
 from app.tracing import callbacks as tracing_callbacks
 from app.observability import get_logger
@@ -73,8 +73,7 @@ def _warmup_temperature() -> float | None:
 class Runtime:
     def __init__(self) -> None:
         self.schema: str = ""
-        self.graph: Any = None        # full pipeline — "deep" mode
-        self.fast_graph: Any = None   # short pipeline — "normal" mode
+        self.graph: Any = None        # the one pipeline, used for every question
         self.db_ok: bool = False
         self.db_message: str = "not checked"
 
@@ -110,8 +109,7 @@ class Runtime:
 
         try:
             self.graph = build_graph()
-            self.fast_graph = build_fast_graph()
-            log.info("API startup: agent graphs compiled (full + fast)")
+            log.info("API startup: agent graph compiled")
         except Exception:  # noqa: BLE001
             log.exception("API startup: could not build the agent graph")
 
@@ -123,14 +121,10 @@ class Runtime:
         MEASURED: the first main-tier call in a process took 34.0s, every later one 2.2s. The cost
         is process-wide, not per-client - a second client with different settings came back in
         2.2s - so it is the deferred `from langchain_openai import ChatOpenAI` inside get_llm()
-        plus the first TLS/DNS round trip, not anything per-agent. One call per tier covers it.
+        plus the first TLS/DNS round trip, not anything per-agent. One call covers it.
 
         Without this the whole 30-odd seconds lands on whoever asks the first question, which
         looks like the app is broken rather than warming up.
-
-        Both tiers are warmed because they are separate clients (Normal mode runs every agent on
-        the FAST client). Warming only the main tier would leave the first Normal-mode question
-        still paying for the fast client.
 
         Never raises and never blocks readiness: a provider that is down at boot must not stop the
         server starting, since /api/ready reports on the DATABASE and schema. Set LLM_WARMUP=false
@@ -145,25 +139,22 @@ class Runtime:
 
         probe = [HumanMessage(content="ok")]
         start = time.perf_counter()
-        for fast in (True, False):
-            tier = "fast" if fast else "main"
-            try:
-                # Deliberately NOT chat(): that would record the call in the per-turn token
-                # accounting and name a Langfuse span after an agent that never ran.
-                get_llm(_warmup_temperature(), fast).invoke(probe)
-            except Exception as exc:  # noqa: BLE001
-                log.warning(
-                    "API startup: %s-tier LLM warm-up failed (%s) - the first question will pay "
-                    "the client setup instead", tier, str(exc)[:120],
-                )
-                return
-        log.info("API startup: LLM clients warmed in %.1fs", time.perf_counter() - start)
+        try:
+            # Deliberately NOT chat(): that would record the call in the per-turn token
+            # accounting and name a Langfuse span after an agent that never ran.
+            get_llm(_warmup_temperature(), False).invoke(probe)
+        except Exception as exc:  # noqa: BLE001
+            log.warning(
+                "API startup: LLM warm-up failed (%s) - the first question will pay the client "
+                "setup instead", str(exc)[:120],
+            )
+            return
+        log.info("API startup: LLM client warmed in %.1fs", time.perf_counter() - start)
 
     def _invoke(
         self,
         question: str,
         history: list[dict[str, str]],
-        mode: str,
         on_node: Callable[[str], None] | None = None,
     ) -> dict:
         # Token accounting is per-thread, and this method IS the worker thread that makes every
@@ -171,15 +162,11 @@ class Runtime:
         # in run_turn() (a different thread, which would see an empty report).
         start_usage_tracking()
         try:
-            # Only the explicit string "normal" takes the short path. Anything else — including an
-            # unset or unexpected value from an old client — gets the full pipeline.
-            fast = mode == "normal" and self.fast_graph is not None
-            graph = self.fast_graph if fast else self.graph
+            graph = self.graph
             payload = {
                 "question": question,
                 "history": history,
                 "schema": self.schema,
-                "mode": "normal" if fast else "deep",
             }
             config = {"recursion_limit": RECURSION_LIMIT}
             # Optional Langfuse tracing. Added to the config dict that ALL THREE execution paths
@@ -231,7 +218,6 @@ class Runtime:
         self,
         question: str,
         history: list[dict[str, str]],
-        mode: str = "deep",
         on_node: Callable[[str], None] | None = None,
     ) -> tuple[dict, float]:
         """Run one agent turn in a worker thread. Returns (result, elapsed_seconds).
@@ -240,9 +226,9 @@ class Runtime:
         thread-safe (the SSE endpoint hands it a queue).
         """
         start = time.perf_counter()
-        result = await asyncio.to_thread(self._invoke, question, history, mode, on_node)
+        result = await asyncio.to_thread(self._invoke, question, history, on_node)
         elapsed = time.perf_counter() - start
-        log.info("API turn done in %.2fs (%s mode)", elapsed, mode)
+        log.info("API turn done in %.2fs", elapsed)
         return result, elapsed
 
 

@@ -17,6 +17,9 @@ Construction**. They are separate — never merge or substitute one for the othe
 
 ## 2. Column dictionary
 
+`well.well_master` holds **one row per well** (`well_id` is unique), so `COUNT(*)` on it already counts
+distinct wells. De-duplicate only a table the schema marks "MANY ROWS PER <key>".
+
 ### Well dates — all on `well.well_master`
 
 Use these exact names; never a synonym.

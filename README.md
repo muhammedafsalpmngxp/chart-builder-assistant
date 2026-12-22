@@ -3,7 +3,7 @@
 An **AI agentic orchestration platform** (LangGraph) that turns a natural-language question — or a
 full KPI / report specification — about the Al-Tasnim drilling database (MS SQL) into a
 **ready-to-run, read-only T-SQL script**. Every script is safety-checked, **test-run against the
-database**, and (in Deep mode) independently verified against the request before it is returned —
+database**, and independently verified against the request before it is returned —
 over a terminal, an HTTP API, or a web chat UI ([frontend/](frontend/)).
 
 **The answer is the SQL script itself** — not a worded summary of the rows, and not a chart. Copy it
@@ -12,8 +12,7 @@ into SSMS, a report, or a dashboard tile and run it there.
 The LLM provider is configurable (`LLM_PROVIDER` in `.env`): **local** (Qwen3 via Ollama) or
 **OpenAI**. **This deployment currently runs on OpenAI** — **every agent runs on
 `OPENAI_MODEL`** (currently `gpt-6-luna`). `OPENAI_FAST_MODEL` is ignored. The "fast tier" flag
-still exists, but on OpenAI it only means a call is sent without `reasoning_effort`/`verbosity`
-(Planner, and every agent in **Normal** mode).
+still exists, but only the Planner uses it, and the Planner is not used now.
 
 ## What you get: a SQL script
 
@@ -54,10 +53,10 @@ FROM [AlTasnimBI].[well].[well_master] wm;
 ```
 
 Notes:
-- **Use Deep Search for full specifications.** Only Deep mode runs the Verifier, which checks the
+- **Every question runs the full pipeline.** There is no fast mode: the Verifier always checks the
   script rule by rule against the specification (operators, day counts, priorities, output columns,
   worked scenarios) and checks the test-run result is plausible (e.g. a cumulative series never
-  decreases). Normal mode runs only a quick deterministic check.
+  decreases).
 - A script that runs but could not be fully verified is still returned, headed by a
   `-- ⚠ NOT FULLY VERIFIED` comment.
 - **Export** (Excel / Word) downloads the result of that same script.
@@ -80,7 +79,7 @@ every message goes straight to the SQL Author, because the deliverable is always
 | **Planner** | ReAct controller — kept in the graph but not used now (`multi_step` is always false: one script handles multi-step logic with #temp tables) |
 | **SQL Author** | Writes one read-only T-SQL **script** in the house style, following the request or specification exactly (knows the schema, business rules, allowed functions, few-shots). A message that asks for no data (e.g. "hi") gets a one-line script returning a short prompt to describe the data needed |
 | **Analysis** | Kept in the graph but not used now (`needs_analysis` is always false: every calculation is written into the script) |
-| **Verifier** | Independent reviewer (Deep mode) — checks the executed script against the request rule by rule and its test-run result for plausibility; a rejection sends one concrete fix back to the SQL Author |
+| **Verifier** | Independent reviewer — checks the executed script against the request rule by rule and its test-run result for plausibility; a rejection sends one concrete fix back to the SQL Author |
 | **Synthesizer** | Returns the executed script verbatim as the answer (no LLM call, so not a character can change). Only when no script could be produced does it write a short, honest message |
 
 **⚙️ Nodes (pure code — no AI)**
@@ -90,7 +89,6 @@ every message goes straight to the SQL Author, because the deliverable is always
 | **Prepare** | First step of every turn: resets the per-turn state and passes the conversation history whenever there is one (so a follow-up like "change the default to monthly" edits the previous script) |
 | **Validator** | Hard read-only safety gate — allows only safe script statements (see [Safety](#safety)) and only allow-listed tables and functions; blocks writes/DDL/`EXEC`/`sp_`/`xp_`/`OPENROWSET`/`OPENQUERY`/control flow — ignoring any keyword that appears only inside a quoted string, since data is not a command |
 | **Executor** | Test-runs the approved script read-only (skipping to its final result set), capped at `MAX_ROWS`, with a timeout |
-| **SQL Check** | Normal mode only: a quick schema-derived check of the script (no LLM); a concern marks the script as not fully verified |
 
 Key loops — every one is bounded, so a turn always finishes:
 - **Self-correction** — a query rejected by the Validator or failing in the database is fed back
@@ -125,11 +123,11 @@ question
 Prepare            (no LLM: reset turn state, pass history)
    │
    ▼
-SQL Author ──► Validator ──► [SQL Check] ──► Executor        [SQL Check] = Normal mode only
+SQL Author ──► Validator ─────────────────► Executor
    ▲              │                             │
    └────retry─────┴────────────retry────────────┘   (validation / DB error, up to MAX_SQL_RETRIES)
    │                                            │
-   │                                   Verifier  (Deep mode only)
+   │                                   Verifier
    └──────retry (script doesn't implement ───────┤
           the request, up to VERIFY_RETRIES)  approved
                                                  │
@@ -139,12 +137,11 @@ SQL Author ──► Validator ──► [SQL Check] ──► Executor        [
 
 In plain words: every message goes straight to the **SQL Author**, which writes one script. The
 **Validator** checks it is read-only and uses only allowed tables and functions, and the
-**Executor** test-runs it against the database. In **Deep** mode the **Verifier** then checks the
+**Executor** test-runs it against the database. The **Verifier** then checks the
 script against the request rule by rule (and its result for plausibility); if something is wrong,
-that goes back to the **SQL Author** with one concrete fix. In **Normal** mode a quick, non-AI
-**SQL Check** runs instead. Finally the **Synthesizer** returns the exact script that was executed.
+that goes back to the **SQL Author** with one concrete fix. Finally the **Synthesizer** returns the exact script that was executed.
 Every retry loop has a hard limit, so the turn always finishes. (The Planner and Analysis agents are
-still in the deep graph's code but are never reached: one script holds all the logic.)
+still in the graph's code but are never reached: one script holds all the logic.)
 
 ## Prerequisites
 

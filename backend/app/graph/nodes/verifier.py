@@ -84,17 +84,15 @@ def verifier_node(state: AgentState) -> dict:
     if state.get("analysis"):
         parts.append(f"ANALYST'S FINDINGS:\n{state['analysis']}")
 
-    # The deterministic check used to run ONLY in the fast graph — the mode with no reviewer —
-    # and its findings were thrown away. The wiring was inverted: the mode with a reviewer never
-    # saw the evidence. Running it here (rather than as a node) keeps build_graph()'s routing
-    # provably untouched, as its own comment requires.
+    # A deterministic, schema-derived check gives the reviewer evidence. It runs here rather than
+    # as its own node so build_graph()'s routing stays simple.
     #
     # This matters because VERIFIER_SYSTEM tells this agent not to reject on a hunch. These
     # concerns are not hunches: each one is derived from the schema's own FK lines and
     # "MANY ROWS PER" markers, so they give it something factual to rule on. They are ADJUDICATED,
     # not obeyed — the check is conservative and can flag a query that is actually fine.
     #
-    # Wrapped: `check()` is the raw function (only sqlcheck's own log_check() guards itself), and
+    # Wrapped: `check()` does not guard itself, and
     # an advisory signal must never be the reason a turn fails — the same rule that module states.
     concerns: list[str] = []
     try:

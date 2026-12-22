@@ -174,7 +174,6 @@ def _build_response(req: ChatRequest, result: dict, elapsed: float) -> ChatRespo
         needs_analysis=bool(result.get("needs_analysis", False)),
         # Non-sql routes never run verification, so they are reported as verified.
         verified=bool(result.get("verify_ok", True)),
-        mode=req.mode,
         latency_seconds=round(elapsed, 2),
         chart=_chart(result),
         export_token=_export_token(result),
@@ -270,7 +269,7 @@ async def chat(req: ChatRequest) -> ChatResponse:
     """Ask a question. Send previous turns in `history` for follow-ups."""
     _require_ready()
     try:
-        result, elapsed = await runtime.run_turn(req.question, _history(req), req.mode)
+        result, elapsed = await runtime.run_turn(req.question, _history(req))
     except Exception as exc:  # noqa: BLE001
         get_logger().exception("API chat failed")
         raise HTTPException(status_code=500, detail=_friendly_error(exc)) from exc
@@ -301,7 +300,7 @@ async def chat_stream(req: ChatRequest) -> StreamingResponse:
         def on_node(name: str) -> None:
             loop.call_soon_threadsafe(steps.put_nowait, name)
 
-        task = asyncio.create_task(runtime.run_turn(req.question, history, req.mode, on_node))
+        task = asyncio.create_task(runtime.run_turn(req.question, history, on_node))
 
         # Report real progress as it happens; the timer is only a fallback so the connection
         # stays open and the user still sees movement between slow steps.
@@ -342,7 +341,7 @@ async def chat_stream(req: ChatRequest) -> StreamingResponse:
                 "answer": result.get("answer") or "",
                 "route": result.get("route", "sql"),
                 "verified": bool(result.get("verify_ok", True)),
-                "mode": req.mode,
+                "mode": "deep",
                 "latency_seconds": round(elapsed, 2),
                 "chart": chart.model_dump() if chart is not None else None,
                 # None when no script ran, so the client can show an Export control purely on

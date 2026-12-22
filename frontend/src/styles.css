@@ -99,31 +99,6 @@ body {
   flex-wrap: wrap;
 }
 
-/* Which pipeline produced this answer — so a fast answer is never mistaken for a verified one. */
-.badge {
-  padding: 2px 8px;
-  border-radius: 999px;
-  font-size: 10.5px;
-  font-weight: 600;
-  letter-spacing: 0.02em;
-  border: 1px solid transparent;
-}
-.badge-normal { background: rgba(79, 156, 249, 0.14); color: #7db4fb; border-color: #2f5f96; }
-.badge-deep   { background: rgba(46, 196, 182, 0.14); color: #56d6c8; border-color: #2a7d75; }
-
-.rerun {
-  margin-left: auto;
-  background: none;
-  border: 1px solid var(--border);
-  border-radius: 6px;
-  color: var(--muted);
-  font-size: 11.5px;
-  font-family: inherit;
-  padding: 3px 9px;
-  cursor: pointer;
-}
-.rerun:hover { border-color: var(--accent); color: var(--accent); }
-
 /* Two toggles now live in the header. */
 .toggles { display: flex; align-items: center; gap: 16px; }
 
@@ -334,7 +309,7 @@ body {
   color: var(--muted);
 }
 
-/* One rounded card holding the input and its controls, so the mode sits where you type. */
+/* One rounded card holding the input and its controls, so they sit where you type. */
 .composer {
   margin: 12px 0 20px;
   padding: 10px 10px 8px;
@@ -389,7 +364,6 @@ body {
 }
 .pill:hover { color: var(--text); border-color: #3a4356; }
 .pill-icon { font-size: 13px; line-height: 1; }
-/* Active state mirrors the badge colour used on answers from that mode. */
 .pill-on {
   background: rgba(79, 156, 249, 0.15);
   border-color: var(--accent);

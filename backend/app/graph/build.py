@@ -1,9 +1,9 @@
-"""Assemble the LangGraph state machines that turn a request into a validated T-SQL script.
+"""Assemble the LangGraph state machine that turns a request into a validated T-SQL script.
 
 Every turn starts at `prepare` (deterministic, no LLM) and goes straight to the SQL Author: the
 deliverable is always a SQL script, so there is no routing agent, no small-talk agent and no chart
-step. Deep graph:   prepare -> sql_author -> validator -> executor -> verifier -> synthesize
-Normal graph:       prepare -> sql_author -> validator -> sqlcheck -> executor -> synthesize
+step. There is ONE pipeline, used for every question, and it always includes the Verifier:
+    prepare -> sql_author -> validator -> executor -> verifier -> synthesize
 """
 from __future__ import annotations
 
@@ -17,7 +17,6 @@ from app.graph.nodes.sql_author import sql_author_node
 from app.graph.nodes.synthesize import synthesize_node
 from app.graph.nodes.validator import validator_node
 from app.graph.nodes.verifier import verifier_node
-from app.graph.sqlcheck import log_check
 from app.graph.state import AgentState
 from app.observability import get_logger
 
@@ -176,84 +175,6 @@ def build_graph():
     g.add_edge("analysis", "verifier")
     g.add_conditional_edges(
         "verifier", _route_after_verifier, {"sql_author": "sql_author", "synthesize": "synthesize"}
-    )
-    g.add_edge("synthesize", END)
-    return g.compile()
-
-
-# ── Fast graph (Normal mode) ────────────────────────────────────────────────────
-# A SEPARATE graph, deliberately. Adding `if mode == ...` branches inside build_graph() above
-# would put mode logic in every routing function, where a mistake would change the thorough
-# path's behaviour. Keeping them apart means build_graph() is provably untouched: `git diff` on
-# it must show nothing, and the two graphs can be tested independently.
-#
-# It reuses the SAME node functions — no duplicated prompt building, so the two paths cannot
-# drift apart. The nodes read state["mode"] to pick the cheap model tier.
-
-
-def sqlcheck_node(state: AgentState) -> dict:
-    """Normal mode's only review step: the deterministic schema-derived check.
-
-    This runs ONLY in the fast graph, which has no Verifier. Its concerns used to be logged and
-    then discarded (`return {}`), which meant the one mode that computed a risk signal was also
-    the one mode that ignored it — and because a MISSING `verify_ok` is read as verified by both
-    synthesize_node and the API, every Normal-mode answer was presented as verified when nothing
-    had verified it.
-
-    So the verdict is now reported. `verify_ok` is set EXPLICITLY either way, not just on failure:
-    a retry that produces clean SQL has to be able to clear a flag an earlier attempt raised.
-    A concern adds synthesize_node's "treat as indicative" caveat — it never blocks the answer,
-    and the concern text itself is never shown to the user.
-    """
-    concerns = log_check(state.get("sql", ""), state.get("schema", ""), state.get("question", ""))
-    return {"verify_ok": not concerns}
-
-
-def _fast_route_after_validator(state: AgentState) -> str:
-    # Unsafe or unparseable SQL is still retried — that guard is not a speed/accuracy trade, it
-    # is what keeps the query read-only.
-    if state.get("validation_error"):
-        if state.get("retry_count", 0) <= settings.max_sql_retries:
-            return "sql_author"
-        return "synthesize"
-    return "executor"
-
-
-def _fast_route_after_executor(state: AgentState) -> str:
-    # A database error is a real failure worth one more attempt; everything else goes straight to
-    # the answer. No Planner, no Analysis, no Verifier on this path.
-    if state.get("exec_error") and state.get("retry_count", 0) <= settings.max_sql_retries:
-        return "sql_author"
-    return "synthesize"
-
-
-def build_fast_graph():
-    """Normal mode: prepare -> sql_author -> validator -> sqlcheck -> executor -> synthesize.
-
-    Measured ~2-3s versus ~52s for the full graph. Correct on simple questions (8/8 in testing);
-    weaker on complex ones, which is why the two modes are offered separately.
-    """
-    g = StateGraph(AgentState)
-    g.add_node("prepare", prepare_node)
-    g.add_node("sql_author", sql_author_node)
-    g.add_node("validator", validator_node)
-    g.add_node("sqlcheck", sqlcheck_node)
-    g.add_node("executor", executor_node)
-    g.add_node("synthesize", synthesize_node)
-
-    g.add_edge(START, "prepare")
-    g.add_edge("prepare", "sql_author")
-    g.add_edge("sql_author", "validator")
-    g.add_conditional_edges(
-        "validator",
-        _fast_route_after_validator,
-        {"sql_author": "sql_author", "executor": "sqlcheck", "synthesize": "synthesize"},
-    )
-    g.add_edge("sqlcheck", "executor")
-    g.add_conditional_edges(
-        "executor",
-        _fast_route_after_executor,
-        {"sql_author": "sql_author", "synthesize": "synthesize"},
     )
     g.add_edge("synthesize", END)
     return g.compile()

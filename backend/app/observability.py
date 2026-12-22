@@ -38,8 +38,6 @@ _AGENT_STYLES: list[tuple[str, str, str]] = [
     ("SQL[", "SQL Author", "yellow"),
     ("validation ok", "Validator", "green"),
     ("validation rejected", "Validator", "bold red"),
-    ("sqlcheck: clean", "SQL Check", "green"),
-    ("sqlcheck:", "SQL Check", "yellow"),
     ("exec ok", "Executor", "green"),
     ("exec error", "Executor", "bold red"),
     ("analysis over", "Analysis", "blue"),

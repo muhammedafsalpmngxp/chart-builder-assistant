@@ -1,8 +1,7 @@
-"""Silent, deterministic sanity check on generated SQL — logged, never shown to the user.
+"""Deterministic sanity check on generated SQL, used as evidence by the Verifier.
 
-Normal mode skips the Verifier, so nothing independently reviews the query. This does not replace
-that, and it does not change any answer: it writes one log line when the SQL looks risky, so the
-rate can be monitored and the mode boundary revisited with data rather than opinion.
+It makes no LLM call and never changes an answer by itself: the Verifier decides whether each
+concern is real for the question.
 
 NOTHING HERE IS SPECIFIC TO ANY DATABASE. Every rule is derived at runtime from the introspected
 schema block that is already built for the prompts:
@@ -17,10 +16,6 @@ Point the app at a different database and the checks follow it, with no code cha
 from __future__ import annotations
 
 import re
-
-from app.observability import get_logger
-
-log = get_logger()
 
 _TABLE_RE = re.compile(r"^TABLE\s+(\S+)", re.MULTILINE)
 _FK_RE = re.compile(r"^\s+FK:\s+(\w+)\s*->\s*(\S+)\.(\w+)\s*$", re.MULTILINE)
@@ -76,19 +71,4 @@ def check(sql: str, schema: str) -> list[str]:
                     f"{table}.{col} is declared to join {target_table}.{target_col}, "
                     f"but that column does not appear in the query"
                 )
-    return concerns
-
-
-def log_check(sql: str, schema: str, question: str) -> list[str]:
-    """Run the check and log the outcome. Returns the concerns; callers may ignore them."""
-    try:
-        concerns = check(sql, schema)
-    except Exception as exc:  # noqa: BLE001 - a monitoring aid must never break a request
-        log.warning("sqlcheck: skipped (%s)", exc)
-        return []
-    if concerns:
-        log.warning("sqlcheck: %d concern(s) on '%.60s' -> %s", len(concerns), question,
-                    "; ".join(concerns)[:400])
-    else:
-        log.info("sqlcheck: clean")
     return concerns
