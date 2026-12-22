@@ -77,7 +77,9 @@ How to apply it:
   Return `p.period_label AS [Period]`, `GROUP BY p.seq, p.period_label`, `ORDER BY p.seq`. When the
   result is also split by something else (per cluster), INNER JOIN the wells to `#Periods` and add
   that column to all three. Always LEFT JOIN the table that only supplies its name (`ref.cluster`):
-  many wells have no cluster, and they must stay in the result as their own NULL row. Match the event date in one of two ways:
+  many wells have no cluster, and they must stay in the result as their own NULL row (except completed
+  wells, which must have a cluster: business rules, "Well completion"). Match the event date in one of
+  two ways:
   - *running total up to each period* (no breakdown asked for, "cumulative", "to date", or the
     specification says so): `<event_date> BETWEEN @start_date AND p.period_end`
   - *each period's own value* ("each month", "per quarter", "monthly trend"):

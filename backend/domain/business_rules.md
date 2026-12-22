@@ -213,8 +213,19 @@ A well is **completed** when Al Tasnim's hook-up is complete. Therefore
 `eng_completion_date` **is** the well completion date, and:
 
 ```
-completed  ⇔  eng_completion_date IS NOT NULL and rig_off_date must NOT be NULL.
+completed  ⇔  eng_completion_date IS NOT NULL
+              AND rig_off_date IS NOT NULL
+              AND cluster_code IS NOT NULL        (on well.well_master)
 ```
+
+* All three conditions apply to EVERY request about completed wells: counts, lists, trends, breakdowns
+  and all time. They are part of the definition, not an extra filter.
+* The cluster condition belongs to completed wells ONLY. Most wells have no cluster, so never add
+  `cluster_code IS NOT NULL` to any other request (total wells, wells per cluster, rig-on, rig-off,
+  deadlines, FLAF).
+* **Not completed** (still outstanding) = `eng_completion_date` IS NULL. A well with a completion date
+  but no cluster is neither completed nor outstanding.
+* When a specification gives its own definition of completed, use that one instead.
 
 A hook-up *deadline* and a *completed well* are different things — do not conflate them.
 

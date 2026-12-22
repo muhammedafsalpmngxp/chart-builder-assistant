@@ -275,6 +275,7 @@ CROSS APPLY (
 ) d
 WHERE d.eng_completion_date BETWEEN @start_date AND @end_date
   AND d.rig_off_date IS NOT NULL
+  AND wm.cluster_code IS NOT NULL
   AND (@cluster IS NULL
        OR LTRIM(RTRIM(@cluster)) = N''
        OR LOWER(LTRIM(RTRIM(@cluster))) IN (N'all', N'all cluster', N'all clusters')
@@ -300,8 +301,9 @@ GROUP BY p.seq, p.period_label
 ORDER BY p.seq;
 ```
 -- "Completed" is a dated event (eng_completion_date), so with no period named it means this year:
--- 1 January to today. Completed also needs rig_off_date to be set (business rules). Both are tested on
--- the cleaned dates, so a 1900-01-01 placeholder never counts.
+-- 1 January to today. Completed also needs rig_off_date and cluster_code to be set (business rules).
+-- Both dates are tested cleaned, so a 1900-01-01 placeholder never counts. The cluster condition is for
+-- completed wells only: never add it to another request.
 
 Q: How many wells are there per project?
 ```sql
@@ -511,6 +513,7 @@ CROSS APPLY (
 ) d
 WHERE d.eng_completion_date BETWEEN @start_date AND @end_date
   AND d.rig_off_date IS NOT NULL
+  AND wm.cluster_code IS NOT NULL
   AND (@cluster IS NULL
        OR LTRIM(RTRIM(@cluster)) = N''
        OR LOWER(LTRIM(RTRIM(@cluster))) IN (N'all', N'all cluster', N'all clusters')
