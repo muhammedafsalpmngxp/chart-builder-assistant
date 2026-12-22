@@ -60,9 +60,10 @@ Notes:
 - A script that runs but could not be fully verified is still returned, headed by a
   `-- ⚠ NOT FULLY VERIFIED` comment.
 - **Export** (Excel / Word) downloads the result of that same script.
-- The prompts are general: nothing in the code is specific to one KPI. The output style is taught
-  by one format example in [`backend/domain/few_shots.md`](backend/domain/few_shots.md), labelled
-  "copy the structure, never the business logic".
+- The prompts are general: nothing in the code is specific to one KPI. The mandatory script format
+  (header and periods, clean dates, cluster / plant filter, KPI miss reason) is defined in
+  [`backend/domain/chart.md`](backend/domain/chart.md); one full script in
+  [`backend/domain/few_shots.md`](backend/domain/few_shots.md) shows the blocks working together.
 
 ## How it works — agents vs. nodes
 
@@ -671,6 +672,8 @@ text-file change, never a code change.
 | Tables, columns, types, PKs, FKs, inferred joins, value hints | introspected live from the DB | ✅ automatic |
 | Which schemas are in scope, connection | `.env` | edit |
 | Business meaning (definitions, table grain, non-obvious joins) | `domain/business_rules.md` | edit |
+| Business logic of specific charts (which wells count, which date) | `domain/chartbusiness.md` | edit |
+| Mandatory script format (the blocks every script must contain) | `domain/chart.md` | edit |
 | Worked question → SQL examples | `domain/few_shots.md` | edit |
 | Accuracy test set | `eval/golden.jsonl` | edit |
 
@@ -769,6 +772,8 @@ Al-Tasnim-chatbot/
 │   ├── models/piper/                 # voice .onnx files (gitignored, ~60 MB)
 │   ├── domain/                       # database-specific knowledge (edit when the DB changes)
 │   │   ├── business_rules.md         #   definitions, table grain, non-obvious joins
+│   │   ├── chartbusiness.md          #   business logic of specific charts (e.g. FLAF)
+│   │   ├── chart.md                  #   mandatory script format (blocks every script contains)
 │   │   └── few_shots.md              #   worked question -> SQL examples
 │   ├── eval/  golden.jsonl  run_eval.py
 │   └── app/

@@ -8,16 +8,9 @@ OUTPUT FORMAT EXAMPLE — copy the STRUCTURE and STYLE, never the business logic
 ================================================================================================
 This script was written for one specific KPI specification. Its conditions, flags, thresholds,
 population and column names belong to THAT specification only — never carry any of them into a
-different request. (Its five DECLAREs are the exception: they are the STANDARD PARAMETERS that
-every script starts with, and its @cluster / @plant filter and #Periods step are the standard way
-to apply them.) What to copy is the shape:
-  * a "-- <title>" comment on the first line;
-  * the five STANDARD PARAMETERS (then the request's own extra parameters) as aligned DECLAREs;
-  * SET NOCOUNT ON; then DROP TABLE IF EXISTS for every #temp table the script creates;
-  * one #temp table per logical step, cleaned values computed once (CROSS APPLY) and reused;
-  * CREATE CLUSTERED INDEX on a #temp table's join key when later steps join on it;
-  * [Database].[schema].[table] names; every statement ending in ';';
-  * ONE final SELECT with bracketed, readable column names, ordered deterministically.
+different request. What to copy is how the mandatory blocks of the CHART SQL FORMAT fit together in
+a multi-step script: header and #Periods, then #Pop (clean dates, cluster / plant filter), then the
+flags, then ONE final SELECT.
 
 ```sql
 -- Chart 1 Tile - Actual Due Wells Completed Tile
@@ -187,11 +180,9 @@ ORDER BY p.seq;
 ```
 
 ================================================================================================
-LOGIC EXAMPLES — question -> script. EVERY script starts with the same five STANDARD PARAMETERS,
-even when the request does not use them. @cluster / @plant filter whenever the rows carry a
-cluster_code (the NULL defaults leave the result unchanged); the date range and @mode are applied
-only when the request is about time. A simple request needs no #temp tables: the title, the
-parameter block, SET NOCOUNT ON; and one final SELECT.
+LOGIC EXAMPLES — question -> script. Every one carries the mandatory blocks of the CHART SQL FORMAT.
+A dated event (completed, rig on, rig off ...) is limited to this year even when no period is named.
+With no dated event, #Periods is built but not read, and no date filter is added.
 ================================================================================================
 De-duplicate ONLY where the SCHEMA block marks a table "⚠ MANY ROWS PER <key>". Do not add a
 GROUP BY to a table that carries no such marker. well.well_master is one row per well.
@@ -207,6 +198,23 @@ DECLARE @plant      NVARCHAR(500) = NULL;
 DECLARE @mode       VARCHAR(10) = 'total';
 
 SET NOCOUNT ON;
+
+DROP TABLE IF EXISTS #Periods;
+
+SET @mode = LOWER(LTRIM(RTRIM(@mode)));
+
+SELECT seq, CAST(period_label AS NVARCHAR(100)) AS period_label,
+       CASE WHEN period_end > @end_date THEN @end_date ELSE period_end END AS period_end
+INTO #Periods
+FROM (
+    SELECT seq, period_label, period_end
+    FROM [AlTasnimBI].[dbo].[fn_GetPeriods](@start_date, @end_date, @mode)
+    WHERE @mode IN ('weekly', 'monthly', 'quarterly', 'yearly')
+    UNION ALL
+    SELECT 1, 'Total', @end_date
+    WHERE @mode = 'total'
+) x
+OPTION (MAXRECURSION 1000);
 
 SELECT COUNT(*) AS [Well_Count]
 FROM [AlTasnimBI].[well].[well_master] wm
@@ -225,7 +233,7 @@ WHERE (@cluster IS NULL
           WHERE pd.cluster_code = wm.cluster_code
             AND LOWER(LTRIM(RTRIM(pd.plant_description))) IN (SELECT LOWER(LTRIM(RTRIM(value))) FROM STRING_SPLIT(@plant, N','))));
 ```
--- No time aspect: @start_date / @end_date / @mode are declared but not used. well_master carries
+-- No dated event: @start_date / @end_date / @mode are declared but not used. well_master carries
 -- cluster_code, so @cluster / @plant filter it.
 
 Q: How many wells are completed?
@@ -240,10 +248,33 @@ DECLARE @mode       VARCHAR(10) = 'total';
 
 SET NOCOUNT ON;
 
-SELECT COUNT(*) AS [Completed_Wells]
+DROP TABLE IF EXISTS #Periods, #Pop;
+
+SET @mode = LOWER(LTRIM(RTRIM(@mode)));
+
+SELECT seq, CAST(period_label AS NVARCHAR(100)) AS period_label,
+       CASE WHEN period_end > @end_date THEN @end_date ELSE period_end END AS period_end
+INTO #Periods
+FROM (
+    SELECT seq, period_label, period_end
+    FROM [AlTasnimBI].[dbo].[fn_GetPeriods](@start_date, @end_date, @mode)
+    WHERE @mode IN ('weekly', 'monthly', 'quarterly', 'yearly')
+    UNION ALL
+    SELECT 1, 'Total', @end_date
+    WHERE @mode = 'total'
+) x
+OPTION (MAXRECURSION 1000);
+
+SELECT wm.well_id, d.eng_completion_date
+INTO #Pop
 FROM [AlTasnimBI].[well].[well_master] wm
-WHERE wm.eng_completion_date IS NOT NULL
-  AND wm.rig_off_date IS NOT NULL
+CROSS APPLY (
+    SELECT
+        NULLIF(TRY_CAST(wm.rig_off_date AS DATE), '1900-01-01') AS rig_off_date,
+        NULLIF(TRY_CAST(wm.eng_completion_date AS DATE), '1900-01-01') AS eng_completion_date
+) d
+WHERE d.eng_completion_date BETWEEN @start_date AND @end_date
+  AND d.rig_off_date IS NOT NULL
   AND (@cluster IS NULL
        OR LTRIM(RTRIM(@cluster)) = N''
        OR LOWER(LTRIM(RTRIM(@cluster))) IN (N'all', N'all cluster', N'all clusters')
@@ -258,9 +289,19 @@ WHERE wm.eng_completion_date IS NOT NULL
           SELECT 1 FROM [AlTasnimBI].[core].[plant_description] pd
           WHERE pd.cluster_code = wm.cluster_code
             AND LOWER(LTRIM(RTRIM(pd.plant_description))) IN (SELECT LOWER(LTRIM(RTRIM(value))) FROM STRING_SPLIT(@plant, N','))));
+
+SELECT
+    p.period_label   AS [Period],
+    COUNT(w.well_id) AS [Completed_Wells]
+FROM #Periods p
+LEFT JOIN #Pop w
+    ON w.eng_completion_date BETWEEN @start_date AND p.period_end
+GROUP BY p.seq, p.period_label
+ORDER BY p.seq;
 ```
--- Completed = eng_completion_date AND rig_off_date both set (business rules). "Completed" with no
--- period named is all-time: no date filter is added.
+-- "Completed" is a dated event (eng_completion_date), so with no period named it means this year:
+-- 1 January to today. Completed also needs rig_off_date to be set (business rules). Both are tested on
+-- the cleaned dates, so a 1900-01-01 placeholder never counts.
 
 Q: How many wells are there per project?
 ```sql
@@ -273,6 +314,23 @@ DECLARE @plant      NVARCHAR(500) = NULL;
 DECLARE @mode       VARCHAR(10) = 'total';
 
 SET NOCOUNT ON;
+
+DROP TABLE IF EXISTS #Periods;
+
+SET @mode = LOWER(LTRIM(RTRIM(@mode)));
+
+SELECT seq, CAST(period_label AS NVARCHAR(100)) AS period_label,
+       CASE WHEN period_end > @end_date THEN @end_date ELSE period_end END AS period_end
+INTO #Periods
+FROM (
+    SELECT seq, period_label, period_end
+    FROM [AlTasnimBI].[dbo].[fn_GetPeriods](@start_date, @end_date, @mode)
+    WHERE @mode IN ('weekly', 'monthly', 'quarterly', 'yearly')
+    UNION ALL
+    SELECT 1, 'Total', @end_date
+    WHERE @mode = 'total'
+) x
+OPTION (MAXRECURSION 1000);
 
 SELECT p.project_id   AS [Project_Id],
        p.project_name AS [Project_Name],
@@ -313,6 +371,23 @@ DECLARE @mode       VARCHAR(10) = 'total';
 
 SET NOCOUNT ON;
 
+DROP TABLE IF EXISTS #Periods;
+
+SET @mode = LOWER(LTRIM(RTRIM(@mode)));
+
+SELECT seq, CAST(period_label AS NVARCHAR(100)) AS period_label,
+       CASE WHEN period_end > @end_date THEN @end_date ELSE period_end END AS period_end
+INTO #Periods
+FROM (
+    SELECT seq, period_label, period_end
+    FROM [AlTasnimBI].[dbo].[fn_GetPeriods](@start_date, @end_date, @mode)
+    WHERE @mode IN ('weekly', 'monthly', 'quarterly', 'yearly')
+    UNION ALL
+    SELECT 1, 'Total', @end_date
+    WHERE @mode = 'total'
+) x
+OPTION (MAXRECURSION 1000);
+
 SELECT c.cluster_name AS [Cluster],
        COUNT(*)       AS [Well_Count]
 FROM [AlTasnimBI].[well].[well_master] wm
@@ -351,12 +426,34 @@ DECLARE @mode       VARCHAR(10) = 'total';
 
 SET NOCOUNT ON;
 
+DROP TABLE IF EXISTS #Periods;
+
+SET @mode = LOWER(LTRIM(RTRIM(@mode)));
+
+SELECT seq, CAST(period_label AS NVARCHAR(100)) AS period_label,
+       CASE WHEN period_end > @end_date THEN @end_date ELSE period_end END AS period_end
+INTO #Periods
+FROM (
+    SELECT seq, period_label, period_end
+    FROM [AlTasnimBI].[dbo].[fn_GetPeriods](@start_date, @end_date, @mode)
+    WHERE @mode IN ('weekly', 'monthly', 'quarterly', 'yearly')
+    UNION ALL
+    SELECT 1, 'Total', @end_date
+    WHERE @mode = 'total'
+) x
+OPTION (MAXRECURSION 1000);
+
 SELECT TOP (5)
        wm.well_id             AS [Well_Id],
        wm.well_name           AS [Well_Name],
-       wm.rig_on_date         AS [Rig_On_Date],
-       wm.eng_completion_date AS [Completion_Date]
+       d.rig_on_date          AS [Rig_On_Date],
+       d.eng_completion_date  AS [Completion_Date]
 FROM [AlTasnimBI].[well].[well_master] wm
+CROSS APPLY (
+    SELECT
+        NULLIF(TRY_CAST(wm.rig_on_date AS DATE), '1900-01-01') AS rig_on_date,
+        NULLIF(TRY_CAST(wm.eng_completion_date AS DATE), '1900-01-01') AS eng_completion_date
+) d
 WHERE (@cluster IS NULL
        OR LTRIM(RTRIM(@cluster)) = N''
        OR LOWER(LTRIM(RTRIM(@cluster))) IN (N'all', N'all cluster', N'all clusters')
@@ -373,6 +470,7 @@ WHERE (@cluster IS NULL
             AND LOWER(LTRIM(RTRIM(pd.plant_description))) IN (SELECT LOWER(LTRIM(RTRIM(value))) FROM STRING_SPLIT(@plant, N','))))
 ORDER BY wm.well_id;
 ```
+-- The dates are only shown, not asked about as an event, so no date filter is added.
 
 Q: How many wells were completed each month this year?
 ```sql
@@ -386,7 +484,7 @@ DECLARE @mode       VARCHAR(10) = 'monthly';
 
 SET NOCOUNT ON;
 
-DROP TABLE IF EXISTS #Periods;
+DROP TABLE IF EXISTS #Periods, #Pop;
 
 SET @mode = LOWER(LTRIM(RTRIM(@mode)));
 
@@ -403,14 +501,17 @@ FROM (
 ) x
 OPTION (MAXRECURSION 1000);
 
-SELECT
-    p.period_label   AS [Period],
-    COUNT(wm.well_id) AS [Wells_Completed]
-FROM #Periods p
-LEFT JOIN [AlTasnimBI].[well].[well_master] wm
-    ON wm.eng_completion_date BETWEEN p.period_start AND p.period_end
-   AND wm.rig_off_date IS NOT NULL
-   AND (@cluster IS NULL
+SELECT wm.well_id, d.eng_completion_date
+INTO #Pop
+FROM [AlTasnimBI].[well].[well_master] wm
+CROSS APPLY (
+    SELECT
+        NULLIF(TRY_CAST(wm.rig_off_date AS DATE), '1900-01-01') AS rig_off_date,
+        NULLIF(TRY_CAST(wm.eng_completion_date AS DATE), '1900-01-01') AS eng_completion_date
+) d
+WHERE d.eng_completion_date BETWEEN @start_date AND @end_date
+  AND d.rig_off_date IS NOT NULL
+  AND (@cluster IS NULL
        OR LTRIM(RTRIM(@cluster)) = N''
        OR LOWER(LTRIM(RTRIM(@cluster))) IN (N'all', N'all cluster', N'all clusters')
        OR EXISTS (
@@ -423,14 +524,21 @@ LEFT JOIN [AlTasnimBI].[well].[well_master] wm
        OR EXISTS (
           SELECT 1 FROM [AlTasnimBI].[core].[plant_description] pd
           WHERE pd.cluster_code = wm.cluster_code
-            AND LOWER(LTRIM(RTRIM(pd.plant_description))) IN (SELECT LOWER(LTRIM(RTRIM(value))) FROM STRING_SPLIT(@plant, N','))))
+            AND LOWER(LTRIM(RTRIM(pd.plant_description))) IN (SELECT LOWER(LTRIM(RTRIM(value))) FROM STRING_SPLIT(@plant, N','))));
+
+SELECT
+    p.period_label   AS [Period],
+    COUNT(w.well_id) AS [Wells_Completed]
+FROM #Periods p
+LEFT JOIN #Pop w
+    ON w.eng_completion_date BETWEEN p.period_start AND p.period_end
 GROUP BY p.seq, p.period_label
 ORDER BY p.seq;
 ```
 -- A time request: the date range limits the event date (eng_completion_date) and @mode makes the
 -- periods. "each month" changes ONLY the @mode default to 'monthly'; 'total' would give one row.
 -- Each period counts its own wells (period_start..period_end), so period_start is kept. The
--- cluster / plant filter sits in the LEFT JOIN's ON so empty periods still show 0.
+-- cluster / plant filter sits in #Pop, before the LEFT JOIN, so empty periods still show 0.
 
 Q: Show the latest weekly progress record for each well.
 ```sql
@@ -444,7 +552,22 @@ DECLARE @mode       VARCHAR(10) = 'total';
 
 SET NOCOUNT ON;
 
-DROP TABLE IF EXISTS #Latest;
+DROP TABLE IF EXISTS #Periods, #Latest;
+
+SET @mode = LOWER(LTRIM(RTRIM(@mode)));
+
+SELECT seq, CAST(period_label AS NVARCHAR(100)) AS period_label,
+       CASE WHEN period_end > @end_date THEN @end_date ELSE period_end END AS period_end
+INTO #Periods
+FROM (
+    SELECT seq, period_label, period_end
+    FROM [AlTasnimBI].[dbo].[fn_GetPeriods](@start_date, @end_date, @mode)
+    WHERE @mode IN ('weekly', 'monthly', 'quarterly', 'yearly')
+    UNION ALL
+    SELECT 1, 'Total', @end_date
+    WHERE @mode = 'total'
+) x
+OPTION (MAXRECURSION 1000);
 
 SELECT wp.*,
        ROW_NUMBER() OVER (PARTITION BY wp.well_id ORDER BY wp.week_number DESC) AS rn
@@ -488,6 +611,23 @@ DECLARE @mode       VARCHAR(10) = 'total';
 
 SET NOCOUNT ON;
 
+DROP TABLE IF EXISTS #Periods;
+
+SET @mode = LOWER(LTRIM(RTRIM(@mode)));
+
+SELECT seq, CAST(period_label AS NVARCHAR(100)) AS period_label,
+       CASE WHEN period_end > @end_date THEN @end_date ELSE period_end END AS period_end
+INTO #Periods
+FROM (
+    SELECT seq, period_label, period_end
+    FROM [AlTasnimBI].[dbo].[fn_GetPeriods](@start_date, @end_date, @mode)
+    WHERE @mode IN ('weekly', 'monthly', 'quarterly', 'yearly')
+    UNION ALL
+    SELECT 1, 'Total', @end_date
+    WHERE @mode = 'total'
+) x
+OPTION (MAXRECURSION 1000);
+
 SELECT TOP (10)
        e.id       AS [Employee_Id],
        e.emp_name AS [Employee_Name]
@@ -498,6 +638,6 @@ WHERE LOWER(e.emp_name) = 'amal'
    OR LOWER(e.emp_name) LIKE '% amal'
 ORDER BY e.emp_name;
 ```
--- ref.employee has no link to a cluster, so all five parameters are declared but unused.
+-- ref.employee has no link to a cluster, so Block 3 is left out; Block 1 is still complete.
 -- When filtering by a person's name, DO NOT use a blanket LIKE '%name%' — it matches substrings
 -- (e.g. 'Jamal' when searching for 'Amal'). Use word boundaries as shown.

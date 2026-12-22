@@ -6,9 +6,12 @@ DATABASE-SPECIFIC KNOWLEDGE LIVES IN FILES, NOT IN THIS MODULE
 Everything that names a concrete table or column is loaded at import time from:
 
     domain/business_rules.md   business definitions, grain, join quirks
+    domain/chartbusiness.md    business logic of specific charts (what counts, which date)
+    domain/chart.md            the mandatory script format: header + periods, clean dates,
+                               cluster / plant filter, KPI miss reason
     domain/few_shots.md        worked question -> SQL examples
 
-So when the database or its schema changes you edit those two text files (and
+So when the database or its schema changes you edit those text files (and
 ALLOWED_SCHEMAS in .env, then re-run `python -m app.db.introspect`) - no Python changes.
 If a file is missing or empty, its section is simply omitted: the agents fall back to the
 generic rules plus the live introspected schema rather than following stale, wrong rules.
@@ -52,7 +55,18 @@ def _load_domain_file(filename: str) -> str:
         return ""
 
 # ── Business rules (ground truth from the user; OPEN items marked) ──────────────
-BUSINESS_RULES = _load_domain_file("business_rules.md")
+# The chart rules ride along with the general ones, so the SQL Author and the Verifier always see
+# both. They come second because, for the charts they name, they override the general rules.
+BUSINESS_RULES = "\n\n".join(
+    text
+    for text in (_load_domain_file("business_rules.md"), _load_domain_file("chartbusiness.md"))
+    if text
+)
+
+# ── Mandatory script format (SQL Author writes to it, Verifier checks against it) ──
+# The ONLY place the format is defined. Do not restate its blocks in the prompts below: two copies
+# drift apart, and the model then follows whichever one it read last.
+CHART_FORMAT = _load_domain_file("chart.md")
 
 # ── SQL knowledge reference (for the SQL Author) ────────────────────────────────
 SQL_KNOWLEDGE = """
@@ -146,6 +160,8 @@ SQL AUTHORING RULES:
    Do NOT auto-add status, active/current, latest-record, date or project filters, IS NOT NULL, or
    <> '' on ANY table unless the user requested it, and do NOT add DISTINCT unless the question
    requires unique rows (de-duplicating a snapshot table to answer "per entity" IS required).
+   The mandatory blocks and the default period of the CHART SQL FORMAT are not extra filters:
+   always apply them.
    Match the user's exact wording.
 3. Use ONLY tables/columns present in the SCHEMA — never assume or invent a name or relationship.
    When two similarly-named tables/columns exist (e.g. a lookup versus a master table), pick the one
@@ -218,7 +234,7 @@ def _answer_agent_rules() -> str:
     These three interpret and check the retrieved data, so they need the SAME domain definitions
     the SQL Author has. Without them a reviewer reviews without the rulebook: it cannot know that
     a table is a snapshot table (so a missing DISTINCT looks fine), or that a progress value
-    of 0.19 means 19%. Everything still comes from the one domain/business_rules.md file.
+    of 0.19 means 19%. Everything still comes from the domain/ rule files.
     """
     return f"{ANSWER_RULES}\n\n{BUSINESS_RULES}" if BUSINESS_RULES else ANSWER_RULES
 
@@ -265,11 +281,11 @@ plus the value columns), grouped and ordered.
 
 NOT A DATA REQUEST? Every message reaches you, including greetings, thanks and questions about
 what you can do. If the message asks for no data at all, do not invent a query — output exactly this
-script, with the STANDARD PARAMETERS block (see below) in place of the <...> line:
+script, with the five DECLARE lines of the CHART SQL FORMAT, Block 1, in place of the <...> line:
 ```sql
 -- Ready for your request
 
-<STANDARD PARAMETERS block>
+<the five DECLARE lines>
 
 SET NOCOUNT ON;
 
@@ -281,34 +297,7 @@ GRAIN CHECK — for every table the script reads, look at the SCHEMA block. If i
 request), aggregate or pick one row per key (GROUP BY / ROW_NUMBER) — a plain read of such a table
 silently repeats the same entity.
 
-STANDARD PARAMETERS — the business rules below define a "Standard script parameters" block.
-EVERY script, without exception (the greeting script too), starts with that block right after the
-title comment, copied exactly (same names, types, defaults, order and alignment):
-- Follow that section's rules for WHEN each parameter is applied, HOW it filters, and when it is
-  left unused.
-- Never rename, retype, reorder or drop them. Change a default ONLY when the request itself states
-  another one.
-- Any extra parameter the request defines is DECLAREd after the block and before SET NOCOUNT ON,
-  in the same aligned style. Do not invent any other parameter.
-- An unused parameter is fine. Never write a dummy condition just to "use" one.
-If the business rules define no such block, DECLARE only the parameters the request defines.
-
-SCRIPT FORMAT — follow the OUTPUT FORMAT EXAMPLE in the examples below:
-1. First line: a comment "-- <short title of what the script returns>".
-2. The STANDARD PARAMETERS block (then any extra parameters the request defines), then
-   SET NOCOUNT ON; — nothing else goes between the parameters and SET NOCOUNT ON;.
-3. If the script uses #temp tables: one DROP TABLE IF EXISTS listing all of them, before they are
-   created. Use #temp tables only when the logic genuinely has several steps (periods, a
-   population, flags, then a result); a simple request is the title, the parameter block,
-   SET NOCOUNT ON; and one SELECT.
-4. Compute cleaned values ONCE (e.g. in a CROSS APPLY) and reuse them — never repeat the same
-   cleaning expression in several places.
-5. Name every table as [{settings.db_name}].[schema].[table].
-6. End EVERY statement with ';'.
-7. The LAST statement is the ONE final SELECT that returns the result: bracketed, readable column
-   names ([Period], [Well_Count] — the request's own names when it gives them, otherwise
-   Title_Case_With_Underscores), and a deterministic ORDER BY when there is more than one row.
-8. Comments: only short ones that help a reader (a step's purpose, a non-obvious rule). No essays.
+{CHART_FORMAT}
 
 Put your final answer as ONE ```sql code block and nothing else — no prose before or after it.
 
@@ -432,7 +421,12 @@ and cannot wait. So:
 - Missing or incomplete data in the database is NOT a SQL defect. An empty or small result is
   valid. Reject only if the SCRIPT is wrong, not if the DATA is thin.
 - Style and formatting are NEVER grounds to reject (layout, comment wording, alias names that are
-  not specified, temp-table vs CTE). Only correctness counts.
+  not specified, temp-table vs CTE). Only correctness and the mandatory blocks count.
+- The script's last ';' is removed before you see it. A missing final semicolon is NEVER a defect.
+- Only a table marked "⚠ MANY ROWS PER <key>" in the schema repeats an entity. Any other table is
+  already one row per entity, so COUNT(*), COUNT(key) and COUNT(DISTINCT key) give the same answer
+  there: never reject over which of them is used.
+- The fixed "Ready for your request" script answers a message that asks for no data. Approve it.
 
 WHEN THE REQUEST IS A SPECIFICATION (it defines parameters, cleaning rules, a population, flags,
 priorities, thresholds, output columns or worked scenarios), check the script against it RULE BY
@@ -452,10 +446,15 @@ RULE:
 Reject when ANY stated rule is missing, changed, relaxed or added to. Name the rule and the exact fix.
 
 ALWAYS check (any request):
-- when the business rules define "Standard script parameters", the script starts with that block,
-  with its defaults unless the request states others, and each parameter is applied or left unused
-  as that section says. One that the section allows to stay unused is NOT a defect; one that the
-  section says must filter has to really drive the result;
+- the script follows the CHART SQL FORMAT below. Reject when a block that applies is missing or its
+  logic was changed: Block 1 (parameters and #Periods) in every script; Block 2 for every date
+  column read; Block 3 when the rows carry a cluster_code; Block 4 when the request is about miss
+  reasons. Whitespace, aliases and unused columns left out of a block are not changes;
+- the default period is applied: a count, total or trend of a dated event is really driven by the
+  date range and @mode, and a list by the date range alone, EVEN WHEN the request names no period.
+  Never reject a script for limiting such a request to this year. When there is no dated event, the
+  request is about outstanding work ("rig off but not completed yet"), or it says all time, #Periods
+  and the date parameters are declared but unused: that is REQUIRED, never a defect;
 - every table/column in the script EXISTS in the schema you were given — NEVER name a table or
   column that is not in it;
 - the script honors the business rules (de-duplication where a table has many rows per entity,
@@ -472,6 +471,6 @@ If ok=false, "feedback" must be the ONE most important concrete change the SQL w
 under 400 characters, a specific instruction — not an essay, not a list of options, not a question.
 Respond with ONLY this JSON on a single line (no prose):
 {"ok": true|false, "feedback": "<the instruction, or empty when ok=true>"}
-""".strip() + "\n\n" + _answer_agent_rules()
+""".strip() + "\n\n" + CHART_FORMAT + "\n\n" + _answer_agent_rules()
 VERIFIER_SYSTEM = _with_limits(VERIFIER_SYSTEM)
 
