@@ -54,7 +54,7 @@ What may change:
 - Replace a date ONLY when the request itself names a different one, and only the side it names:
   "since 2024" changes `@start_date` alone, "up to 30 June" changes `@end_date` alone.
 - `@mode` stays `'total'` unless the request asks for a breakdown: "per month" → `'monthly'`,
-  "trend" with no interval named → `'monthly'`.
+  a "trend", or a chart that names no split, with no interval named → `'monthly'`.
 - Never rename, retype, reorder or drop a parameter.
 - Extra parameters the request defines go after `@mode`, before `SET NOCOUNT ON;`. Invent none.
 - `DROP TABLE IF EXISTS` lists every #temp table the script creates: `#Periods, #Pop, #Ranked`.

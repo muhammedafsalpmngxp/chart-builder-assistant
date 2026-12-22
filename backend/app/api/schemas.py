@@ -117,9 +117,28 @@ class ChartSpec(BaseModel):
     note: str = ""
 
 
+class ClarifyOption(BaseModel):
+    """One choice offered when a request has more than one meaning."""
+
+    label: str
+    # A complete question. Send it as the next `question` when the user picks this option.
+    request: str
+
+
+class Clarify(BaseModel):
+    """What the assistant needs to know before it can write the script."""
+
+    question: str
+    options: list[ClarifyOption] = []
+
+
 class ChatResponse(BaseModel):
     answer: str
+    # "clarify" = the request had more than one meaning, so no script was written: see `clarify`.
     route: Literal["sql", "clarify", "chitchat"] = "sql"
+    # Present only when route is "clarify". `answer` holds the same question and choices as text, for
+    # clients that have no buttons.
+    clarify: Optional[Clarify] = None
     needs_analysis: bool = False
     # False when the data behind this answer did not pass independent verification. The answer
     # text also says so, but this flag lets a client flag it visually without parsing prose.

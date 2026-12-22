@@ -2,6 +2,7 @@ import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import type { Message } from "../types";
 import { Chart } from "./Chart";
+import { ClarifyChoices } from "./ClarifyChoices";
 import { CodeBlock } from "./CodeBlock";
 import { ExportMenu } from "./ExportMenu";
 import { SqlDrawer } from "./SqlDrawer";
@@ -13,10 +14,16 @@ interface Props {
   message: Message;
   /** The question this answer came from — names the exported file. */
   question?: string;
+  /** Sends the user's answer to the assistant's question: a picked option or their own words. */
+  onChoose: (request: string) => void;
+  /** A turn is running, so a choice cannot be sent yet. */
+  busy: boolean;
+  /** This is the newest message in the transcript. */
+  isLatest: boolean;
 }
 
-export function MessageBubble({ message, question }: Props) {
-  const { role, text, chart, sql, latency, pending, error, verified, exportToken } = message;
+export function MessageBubble({ message, question, onChoose, busy, isLatest }: Props) {
+  const { role, text, clarify, chart, sql, latency, pending, error, verified, exportToken } = message;
 
   if (role === "user") {
     return (
@@ -45,11 +52,20 @@ export function MessageBubble({ message, question }: Props) {
                 ⚠ These figures could not be fully verified — treat them as indicative.
               </div>
             )}
-            <div className="markdown">
-              <ReactMarkdown remarkPlugins={[remarkGfm]} components={MARKDOWN_COMPONENTS}>
-                {text}
-              </ReactMarkdown>
-            </div>
+            {clarify ? (
+              <ClarifyChoices
+                clarify={clarify}
+                onChoose={onChoose}
+                disabled={busy}
+                isLatest={isLatest}
+              />
+            ) : (
+              <div className="markdown">
+                <ReactMarkdown remarkPlugins={[remarkGfm]} components={MARKDOWN_COMPONENTS}>
+                  {text}
+                </ReactMarkdown>
+              </div>
+            )}
             {chart && <Chart spec={chart} />}
             <div className="answer-tools">
               {sql && sql.length > 0 && <SqlDrawer statements={sql} />}

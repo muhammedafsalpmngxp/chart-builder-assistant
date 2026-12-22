@@ -31,6 +31,7 @@ from app.api.schemas import (
     ChartSpec,
     ChatRequest,
     ChatResponse,
+    Clarify,
     DataPayload,
     ExportRequest,
     HealthResponse,
@@ -39,7 +40,7 @@ from app.api.schemas import (
     ReadyResponse,
 )
 from app.config import settings
-from app.graph.nodes._common import final_step
+from app.graph.nodes._common import final_step, recent_history
 from app.observability import get_logger, setup_logging
 from app.tracing import flush as tracing_flush
 
@@ -132,8 +133,7 @@ def _require_ready() -> None:
 
 def _history(req: ChatRequest) -> list[dict[str, str]]:
     """Client-supplied turns, in the shape the agent graph expects."""
-    turns = req.history[-settings.history_turns:] if settings.history_turns > 0 else []
-    return [{"user": t.user, "assistant": t.assistant} for t in turns]
+    return recent_history([{"user": t.user, "assistant": t.assistant} for t in req.history])
 
 
 def _chart(result: dict) -> ChartSpec | None:
@@ -146,6 +146,13 @@ def _chart(result: dict) -> ChartSpec | None:
     except ValidationError:
         get_logger().warning("chart: dropped a malformed spec: %s", spec)
         return None
+
+
+def _clarify(result: dict) -> Clarify | None:
+    """The question put to the user, when the turn ended with one instead of a script."""
+    if not result.get("clarify_question"):
+        return None
+    return Clarify(question=result["clarify_question"], options=result.get("clarify_options") or [])
 
 
 def _export_token(result: dict) -> str | None:
@@ -171,6 +178,7 @@ def _build_response(req: ChatRequest, result: dict, elapsed: float) -> ChatRespo
     resp = ChatResponse(
         answer=result.get("answer") or "(no answer produced)",
         route=result.get("route", "sql"),
+        clarify=_clarify(result),
         needs_analysis=bool(result.get("needs_analysis", False)),
         # Non-sql routes never run verification, so they are reported as verified.
         verified=bool(result.get("verify_ok", True)),
@@ -202,6 +210,7 @@ def _build_response(req: ChatRequest, result: dict, elapsed: float) -> ChatRespo
 # column, query or agent name. Steps not listed here (internal checks) emit nothing, so the
 # previous message simply stays on screen.
 STAGE_LABELS = {
+    "clarifier": "Preparing the query",
     "planner": "Planning the steps",
     "sql_author": "Preparing the query",
     "validator": "Checking the query is safe",
@@ -334,12 +343,14 @@ async def chat_stream(req: ChatRequest) -> StreamingResponse:
         chart = _chart(result)
         if chart is not None:
             yield sse("chart", chart.model_dump())
+        clarify = _clarify(result)
 
         yield sse(
             "done",
             {
                 "answer": result.get("answer") or "",
                 "route": result.get("route", "sql"),
+                "clarify": clarify.model_dump() if clarify is not None else None,
                 "verified": bool(result.get("verify_ok", True)),
                 "mode": "deep",
                 "latency_seconds": round(elapsed, 2),

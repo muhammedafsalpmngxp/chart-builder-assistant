@@ -1,9 +1,10 @@
 """Assemble the LangGraph state machine that turns a request into a validated T-SQL script.
 
-Every turn starts at `prepare` (deterministic, no LLM) and goes straight to the SQL Author: the
+Every turn starts at `prepare` (deterministic, no LLM). The Clarifier then ends the turn with a
+question when the request could mean more than one thing; otherwise it goes on to the SQL Author. The
 deliverable is always a SQL script, so there is no routing agent, no small-talk agent and no chart
 step. There is ONE pipeline, used for every question, and it always includes the Verifier:
-    prepare -> sql_author -> validator -> executor -> verifier -> synthesize
+    prepare -> clarifier -> sql_author -> validator -> executor -> verifier -> synthesize
 """
 from __future__ import annotations
 
@@ -11,6 +12,7 @@ from langgraph.graph import END, START, StateGraph
 
 from app.config import settings
 from app.graph.nodes.analysis import analysis_node
+from app.graph.nodes.clarifier import clarifier_node
 from app.graph.nodes.executor import executor_node
 from app.graph.nodes.planner import planner_node
 from app.graph.nodes.sql_author import sql_author_node
@@ -51,7 +53,7 @@ def prepare_node(state: AgentState) -> dict:
         the script given before. (Wrongly hiding history is the costly error; showing it is cheap.)
       * needs_analysis / multi_step / wants_chart = False — one script carries all the logic, and
         the script itself is the deliverable (no separate analysis, multi-query or chart step).
-      * route = "sql" — kept because the API reports it.
+      * route = "sql" — the Clarifier changes it to "clarify" when it asks the user something.
     """
     log.info("Q: %s", state.get("question", ""))
     return {
@@ -62,6 +64,7 @@ def prepare_node(state: AgentState) -> dict:
         "chart_type": "auto",
         "plan": "",
         "clarify_question": "",
+        "clarify_options": [],
         "is_followup": bool(state.get("history")),
         # reset per-turn working state
         "chart": {},
@@ -75,6 +78,11 @@ def prepare_node(state: AgentState) -> dict:
         "exec_error": "",
         "verify_feedback": "",
     }
+
+
+def _route_after_clarifier(state: AgentState) -> str:
+    # A question for the user IS the answer to this turn, so nothing else runs.
+    return END if state.get("clarify_question") else "sql_author"
 
 
 def _route_after_planner(state: AgentState) -> str:
@@ -134,6 +142,7 @@ def _route_after_verifier(state: AgentState) -> str:
 def build_graph():
     g = StateGraph(AgentState)
     g.add_node("prepare", prepare_node)
+    g.add_node("clarifier", clarifier_node)
     g.add_node("planner", planner_node)
     g.add_node("sql_author", sql_author_node)
     g.add_node("validator", validator_node)
@@ -143,7 +152,10 @@ def build_graph():
     g.add_node("verifier", verifier_node)
 
     g.add_edge(START, "prepare")
-    g.add_edge("prepare", "sql_author")
+    g.add_edge("prepare", "clarifier")
+    g.add_conditional_edges(
+        "clarifier", _route_after_clarifier, {"sql_author": "sql_author", END: END}
+    )
     g.add_conditional_edges(
         "planner",
         _route_after_planner,

@@ -1,4 +1,4 @@
-import type { ChartSpec, ChatRequest, ExportFormat, InfoResponse, Route } from "../types";
+import type { ChartSpec, ChatRequest, Clarify, ExportFormat, InfoResponse, Route } from "../types";
 
 const API_KEY = import.meta.env.VITE_API_KEY as string | undefined;
 
@@ -73,6 +73,8 @@ export interface StreamHandlers {
   onDone?: (payload: {
     answer: string;
     route: Route;
+    /** Present when the assistant asked a question instead of returning a script. */
+    clarify?: Clarify | null;
     verified?: boolean;
     mode?: string;
     latency_seconds: number;

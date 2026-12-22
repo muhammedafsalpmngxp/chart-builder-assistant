@@ -67,16 +67,18 @@ Notes:
 
 ## How it works — agents vs. nodes
 
-A LangGraph state machine coordinates **9 steps**. **5 are LLM agents** (only 2 of them — SQL
-Author and Verifier — actually run today). **4 are deterministic code, with no AI involved** — the
+A LangGraph state machine coordinates **10 steps**. **6 are LLM agents** (only 3 of them — Clarifier,
+SQL Author and Verifier — actually run today). **4 are deterministic code, with no AI involved** — the
 start step, the safety check, the quick schema check and the database call always behave the same
 way for the same input, on purpose. There is **no routing agent, small-talk agent or chart step**:
-every message goes straight to the SQL Author, because the deliverable is always a SQL script.
+every message goes to the SQL Author, because the deliverable is always a SQL script. The one
+exception is a request with more than one meaning: the **Clarifier** asks which one is meant first.
 
 **🤖 Agents (use the LLM)**
 
 | Agent | Role |
 |---|---|
+| **Clarifier** | Reads every message first and works out what it could mean, using the business rules, the schema and [`backend/domain/clarify.md`](backend/domain/clarify.md) (notes on which words are settled here and which are not). When two or more meanings with different figures are left, it ends the turn with a question and choices it writes for that message; the user picks one or types their own. It judges the joined request again after every answer and keeps asking, one thing at a time (at most 4 in a row), until one meaning is left. It never asks about cluster, plant or dates: every script has filters for those. Otherwise the message passes through untouched. If the check itself fails, the message goes on as if it were clear |
 | **Planner** | ReAct controller — kept in the graph but not used now (`multi_step` is always false: one script handles multi-step logic with #temp tables) |
 | **SQL Author** | Writes one read-only T-SQL **script** in the house style, following the request or specification exactly (knows the schema, business rules, allowed functions, few-shots). A message that asks for no data (e.g. "hi") gets a one-line script returning a short prompt to describe the data needed |
 | **Analysis** | Kept in the graph but not used now (`needs_analysis` is always false: every calculation is written into the script) |
@@ -124,6 +126,9 @@ question
 Prepare            (no LLM: reset turn state, pass history)
    │
    ▼
+Clarifier ──► more than one meaning? ──► asks the user, turn ends (the choice is the next message)
+   │ clear
+   ▼
 SQL Author ──► Validator ─────────────────► Executor
    ▲              │                             │
    └────retry─────┴────────────retry────────────┘   (validation / DB error, up to MAX_SQL_RETRIES)
@@ -136,7 +141,8 @@ SQL Author ──► Validator ────────────────�
                                 Synthesizer → the executed script, verbatim
 ```
 
-In plain words: every message goes straight to the **SQL Author**, which writes one script. The
+In plain words: the **Clarifier** first asks the user when a request could mean more than one thing.
+A clear request goes on to the **SQL Author**, which writes one script. The
 **Validator** checks it is read-only and uses only allowed tables and functions, and the
 **Executor** test-runs it against the database. The **Verifier** then checks the
 script against the request rule by rule (and its result for plausibility); if something is wrong,
@@ -266,7 +272,7 @@ whole point: `MAX_ROWS` limits how many rows reach the *LLM prompt* (a token-cos
 is why a chat answer says *"showing the first 20 of 40"*. An export has no LLM in it, so it
 re-reads the full result. Ask for 40 rows and the chat shows 20 while the file holds all 40.
 
-`export_token` is `null` on any turn that ran no script — so a client can gate an Export button on its presence alone, with no route check. It is
+`export_token` is `null` on any turn that ran no script — so a client can gate an Export button on its presence alone, with no route check. When the request had more than one meaning, `route` is `"clarify"` and `clarify` holds `{question, options: [{label, request}]}`; send the chosen option's `request` as the next `question` (`answer` has the same as text). It is
 also sent regardless of `include_sql`, since the token is opaque and reveals no internals.
 
 **Why a token instead of just posting SQL.** The chat pipeline only ever runs SQL its own SQL
@@ -356,7 +362,7 @@ kept in the API response so existing clients keep working.)
 
 Press the mic, ask out loud, and the answer is read back. **Voice is a wrapper, not a pipeline
 change:** speech becomes text, that text goes through the *exact same* `/api/chat/stream` flow
-(Prepare → SQL Author → Validator → Executor → Verifier → Synthesizer), and the finished
+(Prepare → Clarifier → SQL Author → Validator → Executor → Verifier → Synthesizer), and the finished
 answer text is turned back into audio. Retrieval, SQL generation and answering are identical
 whether the question was typed or spoken. A **typed** question is never spoken back.
 
@@ -674,6 +680,7 @@ text-file change, never a code change.
 | Business meaning (definitions, table grain, non-obvious joins) | `domain/business_rules.md` | edit |
 | Business logic of specific charts (which wells count, which date) | `domain/chartbusiness.md` | edit |
 | Mandatory script format (the blocks every script must contain) | `domain/chart.md` | edit |
+| Which words are settled and which are not, so the Clarifier knows when to ask | `domain/clarify.md` | edit |
 | Worked question → SQL examples | `domain/few_shots.md` | edit |
 | Accuracy test set | `eval/golden.jsonl` | edit |
 
@@ -774,6 +781,7 @@ Al-Tasnim-chatbot/
 │   │   ├── business_rules.md         #   definitions, table grain, non-obvious joins
 │   │   ├── chartbusiness.md          #   business logic of specific charts (e.g. FLAF)
 │   │   ├── chart.md                  #   mandatory script format (blocks every script contains)
+│   │   ├── clarify.md                #   what users here mean: settled and unsettled words
 │   │   └── few_shots.md              #   worked question -> SQL examples
 │   ├── eval/  golden.jsonl  run_eval.py
 │   └── app/
@@ -791,7 +799,7 @@ Al-Tasnim-chatbot/
 │       │   └── routes.py             #   /api/voice/{status,transcribe,synthesize}
 │       └── graph/
 │           ├── state.py  prompts.py  build.py
-│           └── nodes/  sql_author  validator  executor  verifier  synthesize
+│           └── nodes/  clarifier  sql_author  validator  executor  verifier  synthesize
 │                       planner  analysis   (kept, not reached)
 └── frontend/                         # React + Vite + TypeScript + ECharts
     ├── package.json  vite.config.ts  tsconfig.json  index.html

@@ -23,6 +23,7 @@ from app.config import settings
 from app.db.connection import ping
 from app.db.introspect import build_schema_text, build_value_hints
 from app.graph.build import build_graph
+from app.graph.nodes._common import recent_history
 from app.observability import get_logger, log_path, setup_logging
 
 console = Console()
@@ -123,4 +124,4 @@ def main() -> None:
         history.append({"user": question, "assistant": answer})
         # Bound the list so a long session cannot grow without limit. Same setting the agents read,
         # so the CLI and the API remember exactly the same amount.
-        history[:] = history[-settings.history_turns:] if settings.history_turns > 0 else []
+        history[:] = recent_history(history)

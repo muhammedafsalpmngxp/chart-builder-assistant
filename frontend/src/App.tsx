@@ -119,6 +119,7 @@ export default function App() {
           patch(replyId, {
             text: payload.answer || "(no answer produced)",
             route: payload.route,
+            clarify: payload.clarify ?? undefined,
             verified: payload.verified ?? true,
             latency: payload.latency_seconds,
             chart: payload.chart ?? undefined,
@@ -182,6 +183,9 @@ export default function App() {
             <MessageBubble
               key={m.id}
               message={m}
+              onChoose={(request) => void send(request)}
+              busy={busy}
+              isLatest={i === messages.length - 1}
               // The question this answer came from — used for the export file name and title.
               // It is the user turn immediately before.
               question={

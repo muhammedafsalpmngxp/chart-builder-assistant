@@ -12,7 +12,7 @@ class AgentState(TypedDict, total=False):
 
     # Set by prepare_node (deterministic) at the start of every turn. Most are now FIXED values,
     # kept because the API response and the shared routing code still read them.
-    route: str                    # always "sql"
+    route: str                    # "sql", or "clarify" when the turn ended with a question
     needs_analysis: bool          # always False (no separate Analysis step)
     multi_step: bool              # always False (no Planner loop; one script holds all steps)
     wants_chart: bool             # always False (the SQL script is the deliverable)
@@ -21,7 +21,9 @@ class AgentState(TypedDict, total=False):
     is_followup: bool
     chart_type: str               # always "auto" (unused)
     plan: str                     # always "" (unused)
-    clarify_question: str         # always "" (unused)
+    # Set by the Clarifier when the request has more than one meaning; "" / [] otherwise.
+    clarify_question: str
+    clarify_options: list[dict[str, str]]  # [{label, request}] - request is a complete question
 
     # Planner / multi-query ReAct loop
     next_action: str              # "query" | "answer"

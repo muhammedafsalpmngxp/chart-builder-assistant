@@ -176,6 +176,50 @@ body {
 .copy-button.copy-failed { border-color: var(--danger); color: var(--danger); }
 .code-block .sql-block { margin: 0; }
 .code-block .sql-block code { background: none; padding: 0; font-size: inherit; }
+/* The assistant asking what was meant. Stacked rows, not chips: the labels are read and compared. */
+.clarify-question { margin: 0 0 10px; font-weight: 600; }
+.clarify-options { display: flex; flex-direction: column; gap: 6px; max-width: 460px; }
+.clarify-option {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 12px;
+  background: var(--panel-2);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  color: var(--text);
+  font: inherit;
+  font-size: 13.5px;
+  text-align: left;
+  cursor: pointer;
+}
+.clarify-option:hover:not(:disabled), .clarify-option:focus-visible { border-color: var(--accent); }
+.clarify-option:disabled { opacity: 0.55; cursor: default; }
+.clarify-number { min-width: 1ch; color: var(--accent); font-weight: 600; }
+.clarify-own { display: flex; gap: 6px; }
+.clarify-own input {
+  flex: 1;
+  min-width: 0;
+  padding: 9px 12px;
+  background: var(--panel-2);
+  border: 1px solid var(--accent);
+  border-radius: 8px;
+  color: var(--text);
+  font: inherit;
+  font-size: 13.5px;
+  outline: none;
+}
+.clarify-own button {
+  padding: 0 16px;
+  background: var(--accent);
+  border: none;
+  border-radius: 8px;
+  color: #fff;
+  font: inherit;
+  font-size: 13.5px;
+  cursor: pointer;
+}
+.clarify-own button:disabled { opacity: 0.45; cursor: default; }
 .markdown table {
   border-collapse: collapse;
   margin: 10px 0;

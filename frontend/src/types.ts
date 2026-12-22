@@ -48,9 +48,23 @@ export interface ChatRequest {
   include_sql: boolean;
 }
 
+/** One answer to the assistant's question. `request` is a complete question to send when picked. */
+export interface ClarifyOption {
+  label: string;
+  request: string;
+}
+
+/** Sent instead of a script when the request had more than one meaning. */
+export interface Clarify {
+  question: string;
+  options: ClarifyOption[];
+}
+
 export interface ChatResponse {
   answer: string;
   route: Route;
+  /** Present only when route is "clarify"; `answer` holds the same thing as text. */
+  clarify?: Clarify | null;
   needs_analysis: boolean;
   /** False when the data behind this answer did not pass independent verification. */
   verified: boolean;
@@ -93,6 +107,8 @@ export interface Message {
   sql?: string[];
   latency?: number;
   route?: Route;
+  /** Set when this reply is a question for the user: shown as buttons instead of `text`. */
+  clarify?: Clarify;
   /** False when the backend could not verify the data behind this answer. */
   verified?: boolean;
   /** Present only when this turn returned data; drives whether the Export control is shown. */

@@ -7,6 +7,31 @@ from app.config import settings
 from app.graph.state import AgentState
 
 
+def open_questions(history: list[dict[str, str]] | None) -> int:
+    """How many of the latest replies were questions to the user, i.e. held no script.
+
+    Every finished turn returns a script, so the run of script-less replies at the end IS the
+    clarification still going on. Read from the transcript because the API keeps no state.
+    """
+    count = 0
+    for turn in reversed(history or []):
+        if "```sql" in (turn.get("assistant") or "").lower():
+            break
+        count += 1
+    return count
+
+
+def recent_history(history: list[dict[str, str]]) -> list[dict[str, str]]:
+    """The turns the agents may see: the last HISTORY_TURNS, and always the whole open clarification.
+
+    HISTORY_TURNS limits how much finished conversation is remembered. A clarification is one request
+    spread over several messages: with HISTORY_TURNS=1 the second question would already have pushed
+    out what the user originally asked for.
+    """
+    keep = max(settings.history_turns, open_questions(history))
+    return history[-keep:] if keep > 0 else []
+
+
 def format_history(history: list[dict[str, str]] | None, max_turns: int | None = None) -> str:
     """Render the last few turns for multi-turn context (e.g. 'now group by month').
 
