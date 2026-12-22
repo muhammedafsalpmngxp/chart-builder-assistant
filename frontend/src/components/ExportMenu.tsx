@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 
 import { downloadExport } from "../api/client";
 import type { ExportFormat } from "../types";
+import { DownloadIcon } from "./Icons";
 
 /**
  * "Export" control shown under an answer that returned data.
@@ -67,13 +68,14 @@ export function ExportMenu({
   return (
     <div className="export-menu" ref={wrapRef}>
       <button
-        className="export-toggle"
+        className="tool-button"
         onClick={() => setOpen((v) => !v)}
         aria-expanded={open}
         aria-haspopup="menu"
         title="Download the full data behind this answer"
       >
-        {open ? "▾" : "▸"} Export
+        <DownloadIcon />
+        Export
       </button>
 
       {open && (

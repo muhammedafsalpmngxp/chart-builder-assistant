@@ -1,6 +1,9 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useContext, useEffect, useRef, useState, type ReactNode } from "react";
 
+import { highlightSql } from "../highlightSql";
 import { forSsms } from "../ssms";
+import { RevealingContext } from "../useReveal";
+import { CheckIcon, CopyIcon } from "./Icons";
 
 /**
  * Put text on the clipboard. Resolves to false when the browser refuses.
@@ -32,7 +35,16 @@ async function copyText(text: string): Promise<boolean> {
   }
 }
 
-const LABELS = { idle: "Copy SQL", copied: "Copied ✓", failed: "Copy failed" };
+const LABELS = { idle: "Copy SQL", copied: "Copied", failed: "Copy failed" };
+
+/** `code` in an answer: SQL gets colours, everything else is left as it is. */
+export function Code({ className, children }: { className?: string; children?: ReactNode }) {
+  return className === "language-sql" ? (
+    <code>{highlightSql(String(children ?? ""))}</code>
+  ) : (
+    <code className={className}>{children}</code>
+  );
+}
 
 /**
  * A fenced code block in an answer, with a button that copies it whole. Every answer is one T-SQL
@@ -41,6 +53,7 @@ const LABELS = { idle: "Copy SQL", copied: "Copied ✓", failed: "Copy failed" }
  */
 export function CodeBlock({ children }: { children?: ReactNode }) {
   const pre = useRef<HTMLPreElement>(null);
+  const revealing = useContext(RevealingContext);
   const [state, setState] = useState<keyof typeof LABELS>("idle");
 
   // Back to "Copy SQL" after a moment; also cancels the timer if the message goes away.
@@ -58,12 +71,17 @@ export function CodeBlock({ children }: { children?: ReactNode }) {
   return (
     <div className="code-block">
       <div className="code-bar">
+        <span>SQL</span>
         <button
           type="button"
           className={`copy-button${state === "idle" ? "" : ` copy-${state}`}`}
           onClick={onCopy}
+          disabled={revealing}
           aria-live="polite"
         >
+          <span key={state} className="pop">
+            {state === "copied" ? <CheckIcon /> : <CopyIcon />}
+          </span>
           {LABELS[state]}
         </button>
       </div>

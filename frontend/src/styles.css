@@ -1,466 +1,561 @@
+/* ── Tokens ───────────────────────────────────────────────────────────────── */
+/* voice.css reads --accent, --border, --panel, --danger, --muted and --text: keep those names. */
 :root {
-  --bg: #0f1218;
-  --panel: #161b24;
-  --panel-2: #1c2230;
-  --border: #262d3b;
-  --text: #e6e9ef;
-  --muted: #8b93a7;
-  --accent: #4f9cf9;
-  --danger: #e5646d;
-  --radius: 12px;
+  --bg: #212121;
+  --side: #171717;
+  --panel: #303030;
+  --panel-2: #2a2a2a;
+  --code: #171717;
+  --code-bar: #232323;
+  --hover: rgba(255, 255, 255, 0.07);
+  --press: rgba(255, 255, 255, 0.12);
+  --border: rgba(255, 255, 255, 0.12);
+  --text: #ececec;
+  --muted: #a8a8a8;
+  --accent: #6cb0ff;
+  --danger: #ff8a8a;
+  --warn: #f0c674;
+  --ok: #58c78f;
+  --solid: #ffffff;
+  --on-solid: #0d0d0d;
+  --shadow: 0 8px 30px rgba(0, 0, 0, 0.35);
+  --sql-keyword: #7fb7ff;
+  --sql-string: #9fd8a0;
+  --sql-comment: #8b8b8b;
+  --sql-number: #f2b880;
+  --sql-variable: #e3a8e8;
+  --sql-call: #e6d58a;
+  --column: 768px;
+  --ease: cubic-bezier(0.22, 0.8, 0.25, 1);
   color-scheme: dark;
 }
 
-* { box-sizing: border-box; }
+:root[data-theme="light"] {
+  --bg: #ffffff;
+  --side: #f9f9f9;
+  --panel: #f3f3f3;
+  --panel-2: #f7f7f7;
+  --code: #f9f9f9;
+  --code-bar: #efefef;
+  --hover: rgba(0, 0, 0, 0.05);
+  --press: rgba(0, 0, 0, 0.09);
+  --border: rgba(0, 0, 0, 0.13);
+  --text: #0d0d0d;
+  --muted: #636363;
+  --accent: #0b66d0;
+  --danger: #c22f2f;
+  --warn: #8a5a00;
+  --ok: #177a48;
+  --solid: #0d0d0d;
+  --on-solid: #ffffff;
+  --shadow: 0 8px 30px rgba(0, 0, 0, 0.12);
+  --sql-keyword: #0b5cad;
+  --sql-string: #1c7a35;
+  --sql-comment: #6b6b6b;
+  --sql-number: #a14b00;
+  --sql-variable: #8a2f94;
+  --sql-call: #7a5c00;
+  color-scheme: light;
+}
 
+* { box-sizing: border-box; scrollbar-width: thin; scrollbar-color: var(--press) transparent; }
 html, body, #root { height: 100%; margin: 0; }
 
 body {
   background: var(--bg);
   color: var(--text);
-  font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
-  font-size: 15px;
-  line-height: 1.55;
+  font-family: ui-sans-serif, -apple-system, "Segoe UI", system-ui, sans-serif;
+  font-size: 16px;
+  line-height: 1.6;
+  -webkit-font-smoothing: antialiased;
+  overflow: hidden;
 }
 
-.app {
-  height: 100%;
-  max-width: 960px;
-  margin: 0 auto;
-  display: flex;
-  flex-direction: column;
-  padding: 0 20px;
+button, input, textarea { font: inherit; color: inherit; }
+button { cursor: pointer; background: none; border: none; padding: 0; }
+button:disabled { cursor: default; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+/* ── Motion ───────────────────────────────────────────────────────────────── */
+@keyframes rise { from { opacity: 0; transform: translateY(10px); } }
+@keyframes fade { from { opacity: 0; } }
+@keyframes pop { from { opacity: 0; transform: scale(0.6); } }
+@keyframes shimmer { to { background-position: -200% 0; } }
+@keyframes breathe { 50% { transform: scale(0.6); opacity: 0.5; } }
+@keyframes blink { 50% { opacity: 0; } }
+
+.pop { display: inline-flex; animation: pop 0.22s var(--ease); }
+
+/* People who asked their system for less motion get none of it. */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-delay: 0ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 }
 
-/* ── Header ───────────────────────────────────────────────────────────────── */
-.header {
-  display: flex;
+/* ── Frame ────────────────────────────────────────────────────────────────── */
+.app { height: 100%; display: flex; }
+
+.sidebar {
+  flex: 0 0 auto;
+  width: 264px;
+  background: var(--side);
+  overflow: hidden;
+  transition: width 0.32s var(--ease), visibility 0.32s;
+}
+.app[data-sidebar="closed"] .sidebar { width: 0; visibility: hidden; }
+/* Fixed width inside, so the text does not rewrap while the sidebar slides. */
+.sidebar-inner { width: 264px; height: 100%; display: flex; flex-direction: column; padding: 10px; }
+.sidebar-head { display: flex; align-items: center; justify-content: space-between; height: 40px; }
+.brand { display: flex; align-items: center; gap: 9px; padding-left: 8px; font-weight: 600; font-size: 15px; }
+
+.icon-button {
+  width: 38px;
+  height: 38px;
+  flex: 0 0 38px;
+  display: inline-flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-  padding: 20px 0 14px;
-  border-bottom: 1px solid var(--border);
-}
-.header h1 { font-size: 17px; font-weight: 600; margin: 0; }
-.subtitle { margin: 2px 0 0; font-size: 12.5px; color: var(--muted); }
-
-.toggle {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  font-size: 13px;
+  justify-content: center;
+  border-radius: 10px;
   color: var(--muted);
-  cursor: pointer;
-  white-space: nowrap;
+  transition: background 0.15s, color 0.15s;
 }
-.toggle input { accent-color: var(--accent); cursor: pointer; }
+.icon-button:hover { background: var(--hover); color: var(--text); }
 
-/* ── Transcript ───────────────────────────────────────────────────────────── */
-.transcript {
+.new-chat {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 12px 0 8px;
+  padding: 9px 10px;
+  border-radius: 10px;
+  font-size: 14px;
+  text-align: left;
+  transition: background 0.15s;
+}
+.new-chat:hover { background: var(--hover); }
+
+.chat-list { flex: 1; min-height: 0; overflow-y: auto; margin: 0 -4px; padding: 0 4px; }
+.chat-list h2 { margin: 18px 10px 6px; font-size: 12px; font-weight: 600; color: var(--muted); }
+.chat-none { margin: 18px 10px; font-size: 13px; color: var(--muted); }
+
+.chat-item {
+  display: flex;
+  align-items: center;
+  border-radius: 10px;
+  transition: background 0.15s;
+  animation: fade 0.3s;
+}
+.chat-item:hover, .chat-item:focus-within { background: var(--hover); }
+.chat-active, .chat-active:hover { background: var(--press); }
+.chat-open {
   flex: 1;
-  overflow-y: auto;
-  padding: 22px 0;
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
-}
-
-.row { display: flex; }
-.row-user { justify-content: flex-end; }
-.row-assistant { justify-content: flex-start; }
-
-.bubble {
-  max-width: 88%;
-  padding: 12px 16px;
-  border-radius: var(--radius);
-  border: 1px solid var(--border);
-}
-.bubble-user {
-  background: var(--accent);
-  border-color: transparent;
-  color: #fff;
-  border-bottom-right-radius: 4px;
-  white-space: pre-wrap;
-}
-.bubble-assistant {
-  background: var(--panel);
-  border-bottom-left-radius: 4px;
-  width: 100%;
-}
-.bubble-error { border-color: var(--danger); color: #ffd9dc; }
-
-.meta {
-  margin-top: 10px;
-  font-size: 11.5px;
-  color: var(--muted);
+  min-width: 0;
   display: flex;
   align-items: center;
   gap: 8px;
-  flex-wrap: wrap;
+  padding: 8px 10px;
+  font-size: 14px;
+  text-align: left;
+  border-radius: 10px;
 }
-
-/* Two toggles now live in the header. */
-.toggles { display: flex; align-items: center; gap: 16px; }
-
-/* Shown when the backend reports verified=false — the answer text says the same thing, this
-   makes it impossible to miss. */
-.unverified {
-  margin: 0 0 12px;
-  padding: 8px 12px;
-  border-radius: 8px;
-  border: 1px solid #b8860b;
-  background: rgba(184, 134, 11, 0.12);
-  color: #f0c674;
-  font-size: 13px;
-  line-height: 1.45;
-}
-
-/* ── Pending indicator ────────────────────────────────────────────────────── */
-.pending { display: flex; align-items: center; gap: 10px; color: var(--muted); font-size: 14px; }
-.dots { display: inline-flex; gap: 4px; }
-.dots i {
-  width: 6px; height: 6px; border-radius: 50%;
+.chat-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.chat-running {
+  width: 8px;
+  height: 8px;
+  flex: 0 0 8px;
+  border-radius: 50%;
   background: var(--accent);
-  animation: pulse 1.2s infinite ease-in-out;
+  animation: breathe 1.4s ease-in-out infinite;
 }
-.dots i:nth-child(2) { animation-delay: 0.15s; }
-.dots i:nth-child(3) { animation-delay: 0.3s; }
-@keyframes pulse { 0%, 80%, 100% { opacity: 0.25; } 40% { opacity: 1; } }
+.chat-delete { display: inline-flex; padding: 8px; color: var(--muted); border-radius: 8px; opacity: 0; transition: opacity 0.15s, color 0.15s; }
+.chat-item:hover .chat-delete, .chat-delete:focus-visible { opacity: 1; }
+.chat-delete:hover { color: var(--danger); }
+.chat-confirm { padding: 4px 10px; font-size: 13px; color: var(--danger); animation: pop 0.2s var(--ease); }
+@media (hover: none) { .chat-delete { opacity: 1; } }
+
+.sidebar-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 8px;
+  padding: 12px 10px 4px;
+  border-top: 1px solid var(--border);
+  font-size: 12.5px;
+  color: var(--muted);
+}
+.sidebar-foot small { flex-basis: 100%; padding-left: 16px; font-size: 11.5px; }
+.status-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--warn); animation: breathe 1.4s ease-in-out infinite; }
+.status-on { background: var(--ok); animation: none; }
+
+.backdrop { display: none; }
+
+.main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.topbar { display: flex; align-items: center; gap: 4px; padding: 8px 12px; min-height: 54px; }
+.topbar h1 { margin: 0 6px; font-size: 16px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.topbar-end { margin-left: auto; }
+
+/* ── Conversation ─────────────────────────────────────────────────────────── */
+/* A size container, so the last turn can be made exactly one screen tall. */
+.scroller {
+  flex: 1 1 0;
+  min-height: 0;
+  position: relative;
+  overflow-y: auto;
+  overflow-x: hidden;
+  container-type: size;
+  /* Both edges, so the conversation stays centred over the message box. */
+  scrollbar-gutter: stable both-edges;
+}
+.thread { width: 100%; max-width: calc(var(--column) + 48px); margin: 0 auto; padding: 4px 24px 0; animation: fade 0.25s; }
+.turn { display: flex; flex-direction: column; gap: 22px; padding-bottom: 36px; }
+/* Leaves room below the newest question, so it can sit at the top while its answer grows. */
+.turn:last-of-type { min-height: calc(100cqh - 16px); }
+
+.user-row { display: flex; justify-content: flex-end; animation: rise 0.32s var(--ease); }
+.user-text {
+  max-width: min(78%, 560px);
+  padding: 10px 18px;
+  background: var(--panel);
+  border-radius: 22px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.answer { min-width: 0; animation: rise 0.36s var(--ease); }
+.answer-error .markdown { color: var(--danger); }
+.answer-stopped .markdown { color: var(--muted); }
+
+.thinking { display: flex; align-items: center; gap: 11px; min-height: 28px; animation: fade 0.4s; }
+.thinking-dot { width: 11px; height: 11px; border-radius: 50%; background: var(--text); animation: breathe 1.3s ease-in-out infinite; }
+.shimmer {
+  background: linear-gradient(90deg, var(--muted) 35%, var(--text) 50%, var(--muted) 65%) 0 0 / 200% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: shimmer 2.2s linear infinite, fade 0.35s;
+}
+.thinking-time { font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; }
+
+.unverified {
+  margin: 0 0 14px;
+  padding: 10px 14px;
+  border-radius: 12px;
+  border: 1px solid var(--warn);
+  color: var(--warn);
+  font-size: 14px;
+}
 
 /* ── Markdown answers ─────────────────────────────────────────────────────── */
 .markdown > *:first-child { margin-top: 0; }
 .markdown > *:last-child { margin-bottom: 0; }
-.markdown h1, .markdown h2, .markdown h3 { font-size: 15px; margin: 16px 0 8px; }
-/* Keep the answer's own line breaks. Markdown treats a single newline as a soft break, so a
-   multi-line reply (an ASCII bar "graph", a list of "name | value" rows) collapsed into one
-   run-on paragraph that was unreadable. Scoped to paragraphs, so tables, lists and code blocks
-   keep their own layout. overflow-wrap stops an unbroken run (e.g. "########...") from pushing
-   the bubble sideways. */
-.markdown p {
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
+.markdown h1, .markdown h2, .markdown h3 { font-size: 18px; margin: 20px 0 8px; }
+/* Keep the answer's own line breaks: markdown treats a single newline as a space, which ran
+   multi-line replies together. Scoped to paragraphs, so tables, lists and code keep their layout. */
+.markdown p { white-space: pre-wrap; overflow-wrap: anywhere; }
+.markdown ul, .markdown ol { padding-left: 24px; margin: 10px 0; }
+.markdown li { margin: 4px 0; }
+.markdown code { background: var(--panel); padding: 2px 6px; border-radius: 6px; font-size: 14px; }
+.markdown table { border-collapse: collapse; margin: 12px 0; display: block; overflow-x: auto; font-size: 14px; }
+.markdown th, .markdown td { border-bottom: 1px solid var(--border); padding: 8px 14px 8px 0; text-align: left; white-space: nowrap; }
+.markdown th { font-weight: 600; }
+/* The caret at the end of text that is still being typed out. */
+.revealing pre code::after, .revealing > p:last-child::after {
+  content: "";
+  display: inline-block;
+  width: 8px;
+  height: 1.05em;
+  margin-left: 2px;
+  vertical-align: text-bottom;
+  border-radius: 2px;
+  background: var(--text);
+  animation: blink 0.9s steps(1) infinite;
 }
-.markdown ul, .markdown ol { padding-left: 20px; margin: 8px 0; }
-.markdown li { margin: 3px 0; }
-.markdown code {
-  background: var(--panel-2);
-  padding: 1.5px 5px;
-  border-radius: 5px;
-  font-size: 13px;
-}
-/* A code block with its copy button. The bar is sticky: scripts are long, and the button has to be
-   reachable from anywhere in one without scrolling back to its top. */
-.code-block { margin: 8px 0; }
+
+/* ── SQL ──────────────────────────────────────────────────────────────────── */
+.code-block { margin: 10px 0; border: 1px solid var(--border); border-radius: 14px; background: var(--code); }
+/* Sticky: scripts are long, and Copy has to be reachable from anywhere in one. */
 .code-bar {
   position: sticky;
   top: 0;
-  z-index: 1;
-  height: 0;
+  z-index: 2;
   display: flex;
-  justify-content: flex-end;
+  align-items: center;
+  justify-content: space-between;
+  padding: 5px 7px 5px 16px;
+  background: var(--code-bar);
+  border-radius: 13px 13px 0 0;
+  font-size: 12.5px;
+  color: var(--muted);
 }
 .copy-button {
-  height: 28px;
-  margin: 8px 8px 0 0;
-  padding: 0 11px;
-  background: var(--panel-2);
-  border: 1px solid var(--border);
-  border-radius: 6px;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 5px 10px;
+  border-radius: 8px;
+  font-size: 12.5px;
   color: var(--text);
-  font-size: 12px;
-  font-family: inherit;
-  cursor: pointer;
+  transition: background 0.15s, color 0.15s, opacity 0.2s;
 }
-.copy-button:hover, .copy-button:focus-visible { border-color: var(--accent); color: var(--accent); }
-.copy-button.copy-copied { border-color: #3fb27f; color: #3fb27f; }
-.copy-button.copy-failed { border-color: var(--danger); color: var(--danger); }
-.code-block .sql-block { margin: 0; }
-.code-block .sql-block code { background: none; padding: 0; font-size: inherit; }
-/* The assistant asking what was meant. Stacked rows, not chips: the labels are read and compared. */
-.clarify-question { margin: 0 0 10px; font-weight: 600; }
-.clarify-options { display: flex; flex-direction: column; gap: 6px; max-width: 460px; }
+.copy-button:hover:not(:disabled) { background: var(--press); }
+.copy-button:disabled { opacity: 0.35; }
+.copy-button.copy-copied { color: var(--ok); }
+.copy-button.copy-failed { color: var(--danger); }
+.sql-block {
+  margin: 0;
+  padding: 14px 16px 16px;
+  border-radius: 0 0 13px 13px;
+  overflow-x: auto;
+  font-family: ui-monospace, "Cascadia Code", Consolas, "SF Mono", monospace;
+  font-size: 13.5px;
+  line-height: 1.6;
+  tab-size: 4;
+}
+.sql-block code { background: none; padding: 0; font-family: inherit; font-size: inherit; }
+.sql-keyword { color: var(--sql-keyword); }
+.sql-string { color: var(--sql-string); }
+.sql-comment { color: var(--sql-comment); font-style: italic; }
+.sql-number { color: var(--sql-number); }
+.sql-variable { color: var(--sql-variable); }
+.sql-call { color: var(--sql-call); }
+
+.sql-drawer { margin-top: 12px; }
+.sql-toggle { font-size: 13px; color: var(--muted); }
+.sql-toggle:hover { color: var(--text); }
+.sql-drawer .sql-block { margin-top: 8px; border: 1px solid var(--border); border-radius: 14px; background: var(--code); }
+
+/* ── The assistant asking what was meant ──────────────────────────────────── */
+.clarify-question { margin: 0 0 14px; }
+.clarify-options { display: flex; flex-direction: column; gap: 8px; max-width: 520px; }
 .clarify-option {
   display: flex;
   align-items: center;
-  gap: 10px;
-  padding: 9px 12px;
-  background: var(--panel-2);
+  gap: 12px;
+  padding: 11px 14px;
   border: 1px solid var(--border);
-  border-radius: 8px;
-  color: var(--text);
-  font: inherit;
-  font-size: 13.5px;
+  border-radius: 14px;
+  font-size: 15px;
   text-align: left;
-  cursor: pointer;
+  animation: rise 0.34s var(--ease) backwards;
+  transition: background 0.15s, border-color 0.15s, transform 0.12s, opacity 0.2s;
 }
-.clarify-option:hover:not(:disabled), .clarify-option:focus-visible { border-color: var(--accent); }
-.clarify-option:disabled { opacity: 0.55; cursor: default; }
-.clarify-number { min-width: 1ch; color: var(--accent); font-weight: 600; }
-.clarify-own { display: flex; gap: 6px; }
-.clarify-own input {
-  flex: 1;
-  min-width: 0;
-  padding: 9px 12px;
-  background: var(--panel-2);
-  border: 1px solid var(--accent);
+.clarify-option:hover:not(:disabled) { background: var(--hover); }
+.clarify-option:active:not(:disabled) { transform: scale(0.985); }
+.clarify-number {
+  width: 24px;
+  height: 24px;
+  flex: 0 0 24px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   border-radius: 8px;
-  color: var(--text);
-  font: inherit;
-  font-size: 13.5px;
-  outline: none;
-}
-.clarify-own button {
-  padding: 0 16px;
-  background: var(--accent);
-  border: none;
-  border-radius: 8px;
-  color: #fff;
-  font: inherit;
-  font-size: 13.5px;
-  cursor: pointer;
-}
-.clarify-own button:disabled { opacity: 0.45; cursor: default; }
-.markdown table {
-  border-collapse: collapse;
-  margin: 10px 0;
-  display: block;
-  overflow-x: auto;
-  font-size: 13.5px;
-}
-.markdown th, .markdown td {
-  border: 1px solid var(--border);
-  padding: 6px 10px;
-  text-align: left;
-  white-space: nowrap;
-}
-.markdown th { background: var(--panel-2); font-weight: 600; }
-
-/* ── Charts ───────────────────────────────────────────────────────────────── */
-.chart {
-  margin: 16px 0 0;
-  padding: 14px;
-  background: var(--panel-2);
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-}
-.chart-title {
-  font-size: 13px;
-  font-weight: 600;
-  color: var(--text);
-  margin-bottom: 10px;
-}
-.chart-canvas { width: 100%; height: 320px; }
-.chart-note { margin: 10px 0 0; font-size: 11.5px; color: var(--muted); font-style: italic; }
-
-.kpi { display: flex; flex-direction: column; align-items: center; padding: 22px 0 14px; }
-.kpi-value { font-size: 46px; font-weight: 650; line-height: 1; color: var(--accent); }
-.kpi-label { margin-top: 8px; font-size: 13px; color: var(--muted); text-transform: capitalize; }
-
-/* ── SQL drawer ───────────────────────────────────────────────────────────── */
-.sql-drawer { margin-top: 14px; }
-.sql-toggle {
-  background: none;
-  border: none;
+  background: var(--panel);
+  font-size: 12.5px;
   color: var(--muted);
-  font-size: 12.5px;
-  padding: 0;
-  cursor: pointer;
-  font-family: inherit;
 }
-.sql-toggle:hover { color: var(--text); }
-.sql-block {
-  margin: 8px 0 0;
-  padding: 12px;
-  background: #0b0e14;
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  overflow-x: auto;
-  font-size: 12.5px;
-  line-height: 1.5;
-  color: #b8c6dc;
-}
-
-/* ── Export menu ──────────────────────────────────────────────────────────── */
-/* Sits on the same row as the SQL toggle so the answer footer stays one line. */
-.answer-tools {
+.clarify-label { min-width: 0; overflow-wrap: anywhere; }
+/* Once answered, the question steps back and the picked option stays readable. */
+.clarify-past .clarify-option { opacity: 0.55; animation: none; }
+.clarify-past .clarify-option:hover:not(:disabled), .clarify-past .clarify-option:focus-visible { opacity: 1; }
+.clarify-past .clarify-picked { opacity: 1; border-color: var(--text); }
+.clarify-picked .clarify-number { background: var(--solid); color: var(--on-solid); }
+.clarify-own {
   display: flex;
-  align-items: flex-start;
-  gap: 18px;
-  flex-wrap: wrap;
+  align-items: center;
+  padding: 5px 6px 5px 14px;
+  border: 1px solid var(--accent);
+  border-radius: 14px;
+  animation: fade 0.2s;
 }
-.answer-tools .sql-drawer { flex: 1 1 auto; min-width: 0; }
+.clarify-own input { flex: 1; min-width: 0; padding: 6px 0; background: none; border: none; outline: none; font-size: 15px; }
+.clarify-own button { width: 32px; height: 32px; flex: 0 0 32px; display: inline-flex; align-items: center; justify-content: center; border-radius: 50%; background: var(--solid); color: var(--on-solid); transition: opacity 0.15s; }
+.clarify-own button:disabled { opacity: 0.3; }
 
-.export-menu {
-  position: relative;
-  margin-top: 14px;
-  /* Pins Export to the right edge of the row whether or not the SQL drawer is showing.
-     Without this, .sql-drawer's flex:1 pushes Export right ONLY when SQL is rendered
-     (Show SQL on) - with it off (the default), Export was the sole flex child and sat
-     at the row's start instead, landing on the left. */
-  margin-left: auto;
-}
-.export-toggle {
-  background: none;
-  border: none;
+/* ── Under an answer ──────────────────────────────────────────────────────── */
+.answer-tools { display: flex; align-items: center; gap: 2px; margin: 8px 0 0 -8px; animation: fade 0.4s; }
+.tool-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 6px 10px;
+  border-radius: 9px;
+  font-size: 13px;
   color: var(--muted);
-  font-size: 12.5px;
-  padding: 0;
-  cursor: pointer;
-  font-family: inherit;
-  white-space: nowrap;
+  transition: background 0.15s, color 0.15s;
 }
-.export-toggle:hover { color: var(--text); }
+.tool-button:hover:not(:disabled), .tool-button[aria-expanded="true"] { background: var(--hover); color: var(--text); }
+.tool-button:disabled { opacity: 0.4; }
+.latency { margin-left: 8px; font-size: 12.5px; color: var(--muted); font-variant-numeric: tabular-nums; }
 
+.export-menu { position: relative; }
+/* Opens upwards: the button is at the very end of a long answer. */
 .export-options {
   position: absolute;
-  /* right, NOT left: .export-menu is pinned to the row's right edge (via margin-left:auto
-     above), which is also the bubble's right edge. right:0 aligns the menu's right edge with
-     the button's, so it opens LEFTWARD and stays inside the bubble. left:0 was tried first but
-     opened RIGHTWARD from that same edge, extending ~180px past the bubble - fine only while
-     the button happened to sit at the row's start, which is no longer the only case now that
-     Export is always right-aligned. */
-  right: 0;
+  left: 0;
+  bottom: calc(100% + 6px);
   z-index: 20;
-  margin-top: 8px;
-  min-width: 232px;
+  min-width: 250px;
   padding: 6px;
-  background: #0b0e14;
-  border: 1px solid var(--border);
-  border-radius: 10px;
-  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.45);
-}
-.export-option {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  width: 100%;
-  padding: 8px 10px;
-  background: none;
-  border: none;
-  border-radius: 7px;
-  text-align: left;
-  cursor: pointer;
-  font-family: inherit;
-}
-.export-option:hover:not(:disabled) { background: rgba(255, 255, 255, 0.06); }
-.export-option:disabled { opacity: 0.5; cursor: default; }
-.export-option-label { color: var(--text); font-size: 13px; }
-.export-option-hint { color: var(--muted); font-size: 11.5px; }
-.export-error {
-  margin: 4px 6px 2px;
-  color: #ff9b9b;
-  font-size: 11.5px;
-  line-height: 1.45;
-}
-
-/* ── Empty state ──────────────────────────────────────────────────────────── */
-.empty { margin: auto 0; text-align: center; color: var(--muted); }
-.empty h2 { font-size: 18px; color: var(--text); margin: 0 0 6px; font-weight: 600; }
-.empty p { margin: 0 0 20px; font-size: 14px; }
-.suggestions { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; }
-.chip {
-  background: var(--panel);
-  border: 1px solid var(--border);
-  color: var(--text);
-  border-radius: 999px;
-  padding: 7px 14px;
-  font-size: 13px;
-  cursor: pointer;
-  font-family: inherit;
-}
-.chip:hover { border-color: var(--accent); color: var(--accent); }
-
-/* ── Composer ─────────────────────────────────────────────────────────────── */
-/* Small print above the input: answers are model-generated and can be wrong. Deliberately quiet —
-   it must be readable without competing with the conversation. */
-.disclaimer {
-  margin: 8px 0 0;
-  text-align: center;
-  font-size: 11px;
-  line-height: 1.4;
-  color: var(--muted);
-}
-
-/* One rounded card holding the input and its controls, so they sit where you type. */
-.composer {
-  margin: 12px 0 20px;
-  padding: 10px 10px 8px;
   background: var(--panel);
   border: 1px solid var(--border);
   border-radius: 16px;
-  transition: border-color 0.15s;
+  box-shadow: var(--shadow);
+  transform-origin: bottom left;
+  animation: pop 0.18s var(--ease);
 }
-.composer:focus-within { border-color: var(--accent); }
+.export-option { display: flex; flex-direction: column; width: 100%; padding: 8px 12px; border-radius: 10px; text-align: left; transition: background 0.12s; }
+.export-option:hover:not(:disabled) { background: var(--hover); }
+.export-option:disabled { opacity: 0.5; }
+.export-option-label { font-size: 14px; }
+.export-option-hint { font-size: 12px; color: var(--muted); }
+.export-error { margin: 4px 12px 6px; font-size: 12.5px; color: var(--danger); }
 
-.composer textarea {
-  display: block;
-  width: 100%;
-  resize: none;
-  min-height: 26px;
-  max-height: 180px;
-  padding: 6px 6px 2px;
-  background: transparent;
-  border: none;
-  color: var(--text);
-  font-family: inherit;
-  font-size: 15px;
-  line-height: 1.5;
-  field-sizing: content;
+/* ── Charts ───────────────────────────────────────────────────────────────── */
+.chart { margin: 16px 0 0; padding: 16px; border: 1px solid var(--border); border-radius: 16px; }
+.chart-title { margin-bottom: 10px; font-size: 14px; font-weight: 600; }
+.chart-canvas { width: 100%; height: 320px; }
+.chart-note { margin: 10px 0 0; font-size: 12px; color: var(--muted); }
+.kpi { display: flex; flex-direction: column; align-items: center; padding: 22px 0 14px; }
+.kpi-value { font-size: 46px; font-weight: 600; line-height: 1; }
+.kpi-label { margin-top: 8px; font-size: 13px; color: var(--muted); text-transform: capitalize; }
+
+/* ── Message box ──────────────────────────────────────────────────────────── */
+.greeting {
+  position: absolute;
+  inset: auto 24px 26px;
+  margin: 0;
+  text-align: center;
+  font-size: clamp(24px, 4cqw, 30px);
+  font-weight: 500;
+  line-height: 1.25;
+  text-wrap: balance;
+  animation: rise 0.5s var(--ease);
 }
-.composer textarea:focus { outline: none; }
-.composer textarea::placeholder { color: var(--muted); }
 
-.composer-bar {
+.dock { position: relative; width: 100%; max-width: calc(var(--column) + 48px); margin: 0 auto; padding: 0 24px; }
+/* Answers fade out behind the box instead of being cut off by it. */
+.main:not(.main-empty) .dock::before {
+  content: "";
+  position: absolute;
+  inset: -28px 24px auto;
+  height: 28px;
+  background: linear-gradient(transparent, var(--bg));
+  pointer-events: none;
+}
+
+.composer {
   display: flex;
-  align-items: center;
+  align-items: flex-end;
   gap: 8px;
-  margin-top: 6px;
+  padding: 9px 9px 9px 20px;
+  background: var(--panel);
+  border: 1px solid transparent;
+  border-radius: 28px;
+  cursor: text;
+  transition: border-color 0.2s, box-shadow 0.2s;
 }
-.composer-pills { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+:root[data-theme="light"] .composer { background: var(--bg); border-color: var(--border); box-shadow: 0 4px 18px rgba(0, 0, 0, 0.06); }
+.composer:focus-within, :root[data-theme="light"] .composer:focus-within { border-color: color-mix(in srgb, var(--text) 28%, transparent); }
+.composer textarea {
+  flex: 1;
+  min-width: 0;
+  max-height: 200px;
+  padding: 6px 0;
+  background: none;
+  border: none;
+  outline: none;
+  resize: none;
+  line-height: 1.5;
+}
+.composer textarea::placeholder { color: var(--muted); }
+.composer-bar { display: flex; align-items: center; gap: 8px; cursor: default; }
 
-.pill {
+/* One button: its arrow turns into a square while an answer is on its way. */
+.send {
+  position: relative;
+  width: 36px;
+  height: 36px;
+  flex: 0 0 36px;
+  border-radius: 50%;
+  background: var(--solid);
+  color: var(--on-solid);
+  transition: opacity 0.2s, transform 0.12s;
+}
+.send:hover:not(:disabled) { opacity: 0.85; }
+.send:active:not(:disabled) { transform: scale(0.92); }
+.send:disabled { opacity: 0.25; }
+.send-arrow, .send-square { position: absolute; inset: 0; margin: auto; transition: transform 0.25s var(--ease), opacity 0.2s; }
+.send-arrow { display: flex; align-items: center; justify-content: center; }
+.send-square { width: 12px; height: 12px; border-radius: 3px; background: currentColor; transform: scale(0); opacity: 0; }
+.send-stop .send-arrow { transform: translateY(-8px) scale(0.5); opacity: 0; }
+.send-stop .send-square { transform: none; opacity: 1; }
+
+.to-end {
+  position: absolute;
+  z-index: 5;
+  left: 50%;
+  bottom: calc(100% + 12px);
+  width: 36px;
+  height: 36px;
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  height: 32px;
-  padding: 0 13px;
-  border-radius: 999px;
-  border: 1px solid var(--border);
-  background: transparent;
-  color: var(--muted);
-  font-family: inherit;
-  font-size: 13px;
-  cursor: pointer;
-  transition: all 0.15s;
-  white-space: nowrap;
-}
-.pill:hover { color: var(--text); border-color: #3a4356; }
-.pill-icon { font-size: 13px; line-height: 1; }
-.pill-on {
-  background: rgba(79, 156, 249, 0.15);
-  border-color: var(--accent);
-  color: #8fc0fc;
-}
-
-.send {
-  margin-left: auto;
-  width: 34px;
-  height: 34px;
-  flex: 0 0 34px;
+  justify-content: center;
   border-radius: 50%;
-  border: none;
-  background: var(--accent);
-  color: #fff;
-  font-size: 15px;
-  line-height: 1;
-  cursor: pointer;
-  transition: opacity 0.15s;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  box-shadow: var(--shadow);
+  opacity: 0;
+  transform: translate(-50%, 8px) scale(0.9);
+  pointer-events: none;
+  transition: opacity 0.2s, transform 0.25s var(--ease);
 }
-.send:disabled { opacity: 0.35; cursor: default; }
-.send-stop { background: var(--panel-2); color: var(--text); border: 1px solid var(--border); }
+.to-end-on { opacity: 1; transform: translate(-50%, 0); pointer-events: auto; }
 
-@media (max-width: 640px) {
-  .app { padding: 0 12px; }
-  .bubble { max-width: 100%; }
+.below { flex: 0 1 0; min-height: 0; overflow: hidden; opacity: 0; transition: flex-grow 0.5s var(--ease), opacity 0.2s; }
+.main-empty .below { flex-grow: 1.15; opacity: 1; }
+.suggestions { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; max-width: var(--column); margin: 0 auto; padding: 20px 24px 0; }
+.chip {
+  padding: 8px 16px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  font-size: 14px;
+  color: var(--muted);
+  animation: rise 0.4s var(--ease) backwards;
+  transition: background 0.15s, color 0.15s;
+}
+.chip:hover { background: var(--hover); color: var(--text); }
+
+.disclaimer { margin: 0; padding: 8px 16px 10px; text-align: center; font-size: 12px; color: var(--muted); }
+
+/* ── Small screens: the sidebar slides over the chat ──────────────────────── */
+@media (max-width: 820px) {
+  .sidebar {
+    position: fixed;
+    inset: 0 auto 0 0;
+    z-index: 40;
+    width: 284px;
+    box-shadow: var(--shadow);
+    transition: transform 0.3s var(--ease), visibility 0.3s;
+  }
+  .app[data-sidebar="closed"] .sidebar { width: 284px; transform: translateX(-105%); box-shadow: none; }
+  .sidebar-inner { width: 284px; }
+  .backdrop {
+    display: block;
+    position: fixed;
+    inset: 0;
+    z-index: 30;
+    background: rgba(0, 0, 0, 0.5);
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.3s;
+  }
+  .app[data-sidebar="open"] .backdrop { opacity: 1; pointer-events: auto; }
+  .thread, .dock { padding-left: 14px; padding-right: 14px; }
+  .user-text { max-width: 88%; }
+  .sql-block { font-size: 12.5px; }
   .chart-canvas { height: 260px; }
 }

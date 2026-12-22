@@ -113,9 +113,13 @@ export interface Message {
   verified?: boolean;
   /** Present only when this turn returned data; drives whether the Export control is shown. */
   exportToken?: string | null;
-  /** Set while the turn is still running, cleared when `done` arrives. */
+  /** The step being worked on, while the turn is still running. Cleared when `done` arrives. */
   pending?: string;
-  /** Last real progress stage reported by the backend, kept across heartbeats. */
-  stage?: string;
+  /** How long the running turn has taken so far. */
+  seconds?: number;
   error?: boolean;
+  /** The user stopped this turn. Set together with `error`, which keeps it out of the history. */
+  stopped?: boolean;
+  /** The answer arrived while the page was open, so it is typed out once. Never saved. */
+  fresh?: boolean;
 }

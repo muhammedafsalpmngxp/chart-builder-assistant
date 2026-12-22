@@ -805,8 +805,11 @@ Al-Tasnim-chatbot/
     ├── package.json  vite.config.ts  tsconfig.json  index.html
     └── src/
         ├── App.tsx  main.tsx  types.ts  styles.css
+        ├── chats.ts                  #   past chats, saved in this browser only (localStorage)
+        ├── suggestions.ts            #   starter requests on the empty screen (edit for a new DB)
+        ├── theme.ts  useReveal.ts  highlightSql.tsx  ssms.ts
         ├── api/client.ts             # POST /api/chat/stream + manual SSE parsing, POST /api/export
-        ├── components/  Chart  KpiCard  MessageBubble  Composer  SqlDrawer  ExportMenu
+        ├── components/  Sidebar  MessageBubble  Composer  CodeBlock  ClarifyChoices  ExportMenu  Icons  SqlDrawer  Chart  KpiCard
         └── voice/                    # OPTIONAL — delete this folder to remove voice entirely
             ├── voiceApi.ts           #   fetch client for the three /api/voice endpoints
             ├── useVoiceRecorder.ts   #   MediaRecorder + live mic levels + transcription

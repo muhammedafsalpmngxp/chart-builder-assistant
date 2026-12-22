@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from "react";
 
 import type { Clarify } from "../types";
+import { ArrowUpIcon, CheckIcon } from "./Icons";
 
 /**
  * The assistant's question when a request has more than one meaning, with one button per answer.
@@ -15,11 +16,14 @@ export function ClarifyChoices({
   onChoose,
   disabled,
   isLatest,
+  reply,
 }: {
   clarify: Clarify;
   onChoose: (request: string) => void;
   disabled: boolean;
   isLatest: boolean;
+  /** What the user said next, to mark the option they picked. */
+  reply?: string;
 }) {
   const [typing, setTyping] = useState(false);
   const [own, setOwn] = useState("");
@@ -34,21 +38,25 @@ export function ClarifyChoices({
   }
 
   return (
-    <div className="clarify">
+    <div className={`clarify${isLatest ? "" : " clarify-past"}`}>
       <p className="clarify-question">{clarify.question}</p>
       <div className="clarify-options" role="group" aria-label={clarify.question}>
-        {clarify.options.map((option, i) => (
-          <button
-            key={option.label}
-            type="button"
-            className="clarify-option"
-            onClick={() => onChoose(option.request)}
-            disabled={disabled}
-          >
-            <span className="clarify-number">{i + 1}</span>
-            {option.label}
-          </button>
-        ))}
+        {clarify.options.map((option, i) => {
+          const picked = reply === option.request || reply === String(i + 1);
+          return (
+            <button
+              key={option.label}
+              type="button"
+              className={`clarify-option${picked ? " clarify-picked" : ""}`}
+              style={{ animationDelay: `${80 + i * 50}ms` }}
+              onClick={() => onChoose(option.request)}
+              disabled={disabled}
+            >
+              <span className="clarify-number">{picked ? <CheckIcon /> : i + 1}</span>
+              <span className="clarify-label">{option.label}</span>
+            </button>
+          );
+        })}
         {isLatest &&
           (typing ? (
             <form className="clarify-own" onSubmit={submit}>
@@ -61,19 +69,20 @@ export function ClarifyChoices({
                 aria-label="Your own answer"
                 maxLength={500}
               />
-              <button type="submit" disabled={disabled || !own.trim()}>
-                Send
+              <button type="submit" disabled={disabled || !own.trim()} aria-label="Send">
+                <ArrowUpIcon />
               </button>
             </form>
           ) : (
             <button
               type="button"
               className="clarify-option"
+              style={{ animationDelay: `${80 + clarify.options.length * 50}ms` }}
               onClick={() => setTyping(true)}
               disabled={disabled}
             >
               <span className="clarify-number">{clarify.options.length + 1}</span>
-              Other (type your own answer)
+              <span className="clarify-label">Other (type your own answer)</span>
             </button>
           ))}
       </div>
