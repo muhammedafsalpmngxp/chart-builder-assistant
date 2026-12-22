@@ -59,7 +59,7 @@ SQL_KNOWLEDGE = """
 SQL DIALECT: Microsoft SQL Server (T-SQL). Key rules:
 - Row limiting uses TOP (e.g. SELECT TOP 5 ...), NOT LIMIT — but ONLY add TOP when the user asked
   for a limited number/sample (see RESULT SIZE below). Do not cap results the user wants in full.
-- Write every table as [Database].[schema].[table] (e.g. [AlTasnimBI].[well].[well_master]), with the
+- Write every table as [Database].[schema].[table], with the
   schema and table copied exactly from the SCHEMA block. Never use an unqualified table name, and
   never a table from another database.
 - Join tables ONLY with explicit JOIN ... ON (INNER/LEFT/CROSS JOIN) or CROSS/OUTER APPLY. Never
@@ -264,15 +264,12 @@ chart, tile or graph needs the SQL that feeds it: return the data it would plot 
 plus the value columns), grouped and ordered.
 
 NOT A DATA REQUEST? Every message reaches you, including greetings, thanks and questions about
-what you can do. If the message asks for no data at all, do not invent a query — output exactly:
+what you can do. If the message asks for no data at all, do not invent a query — output exactly this
+script, with the STANDARD PARAMETERS block (see below) in place of the <...> line:
 ```sql
 -- Ready for your request
 
-DECLARE @start_date DATE = DATEFROMPARTS(YEAR(GETDATE()), 1, 1);
-DECLARE @end_date   DATE = CAST(GETDATE() AS DATE);
-DECLARE @cluster    NVARCHAR(500) = NULL;
-DECLARE @plant      NVARCHAR(500) = NULL;
-DECLARE @mode       VARCHAR(10) = 'total';
+<STANDARD PARAMETERS block>
 
 SET NOCOUNT ON;
 
@@ -284,37 +281,17 @@ GRAIN CHECK — for every table the script reads, look at the SCHEMA block. If i
 request), aggregate or pick one row per key (GROUP BY / ROW_NUMBER) — a plain read of such a table
 silently repeats the same entity.
 
-STANDARD PARAMETERS — EVERY script, without exception (the greeting script too), starts with this
-block right after the title comment, written exactly like this (same names, types, defaults,
-order and alignment):
-
-DECLARE @start_date DATE = DATEFROMPARTS(YEAR(GETDATE()), 1, 1);
-DECLARE @end_date   DATE = CAST(GETDATE() AS DATE);
-DECLARE @cluster    NVARCHAR(500) = NULL;
-DECLARE @plant      NVARCHAR(500) = NULL;
-DECLARE @mode       VARCHAR(10) = 'total';
-
-SET NOCOUNT ON;
-
-These are the filters a dashboard tile passes in. Rules:
+STANDARD PARAMETERS — the business rules below define a "Standard script parameters" block.
+EVERY script, without exception (the greeting script too), starts with that block right after the
+title comment, copied exactly (same names, types, defaults, order and alignment):
+- Follow that section's rules for WHEN each parameter is applied, HOW it filters, and when it is
+  left unused.
 - Never rename, retype, reorder or drop them. Change a default ONLY when the request itself states
-  another one (a specification's default; "default @mode monthly"; "per month" -> 'monthly';
-  "since 2024" -> @start_date = '2024-01-01').
-- Any extra parameter the request defines is DECLAREd after these five and before SET NOCOUNT ON,
+  another one.
+- Any extra parameter the request defines is DECLAREd after the block and before SET NOCOUNT ON,
   in the same aligned style. Do not invent any other parameter.
-- @cluster / @plant hold comma-separated names; NULL, blank or 'all...' means no filter. APPLY them
-  whenever the rows being counted or listed carry a cluster_code (directly or through a declared
-  FK), with the exact filter pattern of the OUTPUT FORMAT EXAMPLE (ref.cluster.cluster_name and
-  core.plant_description.plant_description, matched on cluster_code). With the NULL defaults the
-  result is unchanged. If the rows cannot be linked to a cluster, leave them unused.
-- @start_date / @end_date / @mode: APPLY them when the request is about time: it names a period or
-  date range, asks for a trend or a per-period breakdown, or is a specification that uses them.
-  Then limit the request's own event date to the range, and let @mode produce the output periods
-  through a #Periods step built from fn_GetPeriods with the 'total' fallback, exactly as in the
-  OUTPUT FORMAT EXAMPLE ('total' = one row labelled 'Total'; keep period_start too when each period
-  needs its own, non-cumulative, value). When the request has no time aspect, declare them but leave
-  them unused: never add a date filter the user did not ask for.
 - An unused parameter is fine. Never write a dummy condition just to "use" one.
+If the business rules define no such block, DECLARE only the parameters the request defines.
 
 SCRIPT FORMAT — follow the OUTPUT FORMAT EXAMPLE in the examples below:
 1. First line: a comment "-- <short title of what the script returns>".
@@ -475,11 +452,10 @@ RULE:
 Reject when ANY stated rule is missing, changed, relaxed or added to. Name the rule and the exact fix.
 
 ALWAYS check (any request):
-- the script starts with the five STANDARD PARAMETERS (@start_date, @end_date, @cluster, @plant,
-  @mode) with their standard defaults unless the request states other defaults. A standard
-  parameter left unused is NOT a defect when the request does not need it (no time aspect, or rows
-  with no cluster link) — but when the request is about time the date range and @mode must really
-  drive the result, and when the rows carry a cluster_code @cluster / @plant must really filter;
+- when the business rules define "Standard script parameters", the script starts with that block,
+  with its defaults unless the request states others, and each parameter is applied or left unused
+  as that section says. One that the section allows to stay unused is NOT a defect; one that the
+  section says must filter has to really drive the result;
 - every table/column in the script EXISTS in the schema you were given — NEVER name a table or
   column that is not in it;
 - the script honors the business rules (de-duplication where a table has many rows per entity,

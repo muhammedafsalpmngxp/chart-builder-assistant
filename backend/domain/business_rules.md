@@ -288,3 +288,36 @@ Verified behaviour of `fn_GetPeriods`:
 * An unknown mode returns NO rows.
 * It recurses internally: ranges longer than 100 periods (e.g. weekly over two years) fail unless the
   statement that reads it ends with `OPTION (MAXRECURSION 1000)`. Always add it.
+
+## 14. Standard script parameters
+
+Every script starts with this block, right after the title comment. These are the filters a
+dashboard tile passes in:
+
+```sql
+DECLARE @start_date DATE = DATEFROMPARTS(YEAR(GETDATE()), 1, 1);
+DECLARE @end_date   DATE = CAST(GETDATE() AS DATE);
+DECLARE @cluster    NVARCHAR(500) = NULL;
+DECLARE @plant      NVARCHAR(500) = NULL;
+DECLARE @mode       VARCHAR(10) = 'total';
+```
+
+**Defaults** change only when the request states another one: "default @mode monthly" or "per month"
+→ `@mode = 'monthly'`; "since 2024" → `@start_date = '2024-01-01'`.
+
+**`@cluster` / `@plant`** hold comma-separated names; NULL, blank or 'all...' means no filter.
+* Apply them whenever the rows being counted or listed carry a `cluster_code` (directly or through a
+  declared FK). With the NULL defaults the result is unchanged.
+* `@cluster` matches `ref.cluster.cluster_name` and `@plant` matches
+  `core.plant_description.plant_description`, both on `cluster_code`, with the exact filter pattern of
+  the format example.
+* If the rows cannot be linked to a cluster, leave them unused.
+
+**`@start_date` / `@end_date` / `@mode`** apply when the request is about time: it names a period or
+date range, asks for a trend or a per-period breakdown, or is a specification that uses them.
+* Limit the request's own event date to the range.
+* `@mode` produces the output periods through a `#Periods` step built from `fn_GetPeriods` with the
+  'total' fallback, as in the format example ('total' = one row labelled 'Total'). Keep
+  `period_start` too when each period needs its own, non-cumulative, value.
+* When the request has no time aspect, declare them but leave them unused: never add a date filter
+  the user did not ask for.
