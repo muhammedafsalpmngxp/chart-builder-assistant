@@ -24,7 +24,8 @@ Naming only the subject is not enough, because each figure is a different number
 - **Pending, missing, outstanding** with no subject: FLAFs not issued, wells not completed and wells waiting
   for a rig are all pending. Only "FLAF pending" means FLAF.
 - **Rig**: coming on and going off are separate events. "Rig trend" does not say which; "rig on trend" does,
-  so it is clear.
+  so it is clear. "Trend of count of rigs" and "rig count per month" are clear too: the Y axis is the three rig
+  figures together.
 - **A year or period with no event** ("wells in 2025", "wells between March and June"): the wells that were
   completed, that had rig on, and that had rig off in that time are different wells.
 - **Ranking or comparing with no measure** ("top wells", "best cluster", "compare Nimr and Marmul"): by what.
@@ -54,6 +55,11 @@ filters: they decide WHICH date a well is counted by.
   all wells. No event is meant, so do not ask which.
 - **Completed**: hook-up complete. **Suspended**, **KPI miss**, **miss reason**, **issues**: the KPI miss
   reason. **FLAF-ready**: has a FLAF date.
+- **Drilled**, **due**, **plan due**, **not due**, **due completed** and **backlog** wells: each is one figure
+  of the chart business rules, so do not ask which. "Due wells" never means the FLAF due month.
+- **Count of rigs**, **rig count**, "how many rigs": the answer shows rigs now, active and assigned
+  together, so do not ask which. **Active**, **assigned** rigs and **rigs without buffer**: each is
+  one figure of the chart business rules.
 - **Progress**, **overall progress**: the overall progress figure, from the newest weekly record of a well. **Status**: the well status.
 - **Rig on**, **rig off**: the actual date, unless the request says "expected" or "planned".
 - **Nimr, Marmul, Amal, GB** and other place names: the cluster, unless the request says plant or site.

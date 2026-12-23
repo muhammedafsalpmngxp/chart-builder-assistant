@@ -37,6 +37,15 @@ Use these exact names; never a synonym.
 `ex_rig_on_date` is the **master date** the whole schedule is measured against: all construction
 must finish in time for the rig to come on the well.
 
+### Newest weekly record — `well.well_progress`
+
+* Many rows per well, also several in one week. The newest record is the latest `time_stamp`, then the highest `row_id`,
+  never the `week_number` (it can be NULL). `time_stamp` has no time of day, so the cleaned date is correct. Leave out
+  a blank `well_id`.
+* `well.well_master` holds the same progress columns and values, one row per well: correct, and simpler, for the
+  progress of wells, an average or a ranking. Use the weekly table for "weekly", a week or history.
+* Progress columns are fractions from 0 to 1: multiply by 100 and show a percentage.
+
 ### Employee nationality — `ref.employee.nationality_type`
 
 | Value | Meaning |
@@ -226,6 +235,8 @@ completed  ⇔  eng_completion_date IS NOT NULL
 * **Not completed** (still outstanding) = `eng_completion_date` IS NULL. A well with a completion date
   but no cluster is neither completed nor outstanding.
 * When a specification gives its own definition of completed, use that one instead.
+* "Wells Completed" and "Completed wells" alone ask for the count. Return a list only when the request asks for one
+  ("list", "which wells").
 
 A hook-up *deadline* and a *completed well* are different things — do not conflate them.
 
@@ -276,6 +287,9 @@ Answer what you can and state plainly that the rule is undefined — never inven
 * Whether Location Construction and Flowline Construction have an **actual completion date**
   anywhere. No column is approved as that date, so never substitute one to fill the gap —
   on-time/missed is judged by the rig rule in §4 instead.
+* **Buffer flowlines** and wells **ready for commissioning**: which wells or rigs count. Say it is not yet
+  defined, and do not list wells instead. A request that names a buffer status itself ("wells with status
+  Buffer 1") is defined: it is `buffer_status`.
 
 ## 12. Strict instructions
 
