@@ -23,7 +23,7 @@ late, less than 90 days before; issued on time, 90 days or more before; or all i
 
 Which scenarios to return, by the wording of the request:
 
-| Request says | No month named | "due month", "planned FLAF month", "away" | "rig-on month", "expected rig on", "not away" |
+| Request says | Due / rig-on month not named | "due month", "planned FLAF month", "away" | "rig-on month", "expected rig on", "not away" |
 |---|---|---|---|
 | "not issued", "missing", "pending", "overdue" | 1 | 1 | 2 |
 | "issued late", "issued less than 90 days before" | 4 | 3 | 4 |
@@ -33,9 +33,12 @@ Which scenarios to return, by the wording of the request:
 | "FLAF trend", "FLAF delay", "late FLAF", "missed the FLAF deadline", or neither issued nor not issued | 1 and 4 | 1, 3 and `[FLAF Total]` | 2, 4 and `[FLAF Total]` |
 | "all scenarios", "all 4" | 1, 2, 3 and 4 | | |
 
-- The "No month named" column is a FALLBACK for a trend or a chart. The two months give different figures, so
-  such a request is unclear and the Clarifier asks the user first. The fallback is used when no answer was
-  given, and for a single number or a list.
+- The "Due / rig-on month not named" column is a FALLBACK for a trend or a chart. The two months give
+  different figures, so such a request is unclear and the Clarifier asks the user first. Only "all 4
+  scenarios" is clear without a month: it returns both. The fallback is used when no answer was given, and
+  ALWAYS for a single number or a list. A calendar month or year is only the period, not one of these two
+  months: "FLAFs issued late in January" is scenario 4 and "FLAFs not issued in October" is scenario 1, each
+  with the two dates set to that month.
 - A request that names a figure ("issued late", "issued on time", "all issued", "not issued", "pending") returns
   ONLY that figure's column, never a second column or a total. "FLAF issued late" is scenario 3 or 4; the row
   with "late FLAF" is only for requests that do not contain "issued", "not issued" or "pending".
@@ -52,9 +55,10 @@ For all scenarios:
   WHERE of the wells, even when a date range on the same column already implies it.
 - The period date of the scenario places a well in a period AND limits it to `@start_date` .. `@end_date`,
   in counts, trends and lists alike. Never use `flaf_issue_date` or the actual `rig_on_date` for this.
-- "All time" or "ever" removes only the START of the range: filter with `<period date> <= @end_date`
-  instead of BETWEEN and do not read `#Periods`. The end stays today, because a FLAF that is not due yet
-  is not pending.
+- "All time" or "ever" removes only the START of the range. One figure or a list: filter with
+  `<period date> <= @end_date` instead of BETWEEN and do not read `#Periods`. A trend keeps its periods and
+  starts at the first period date, as the CHART SQL FORMAT shows. The end stays today, because a FLAF that
+  is not due yet is not pending.
 - For more than one scenario, make `#Pop` hold one row per well AND scenario, with
   `CROSS APPLY (VALUES (1, <period date of 1>), (4, <period date of 4>)) s(scenario, period_date)` listing the
   scenarios returned. Keep a row only when the well meets that scenario's condition and its `period_date`

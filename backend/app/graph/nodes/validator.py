@@ -231,7 +231,8 @@ def is_select_only(sql: str) -> tuple[bool, str]:
     if len(row_returning) != 1 or row_returning[0] != len(statements) - 1:
         return False, (
             "Exactly ONE statement may return rows, and it must be the LAST one: every earlier "
-            "SELECT must write INTO a #temp table (or assign a @variable)."
+            "SELECT must write INTO a #temp table. To fill a variable, write SET @variable = "
+            "(SELECT ...), not SELECT @variable = ..."
         )
     return True, ""
 

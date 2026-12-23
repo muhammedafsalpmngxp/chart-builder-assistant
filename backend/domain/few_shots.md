@@ -32,7 +32,11 @@ SELECT seq, CAST(period_label AS NVARCHAR(100)) AS period_label,
 INTO #Periods
 FROM (
     SELECT seq, period_label, period_end
-    FROM [AlTasnimBI].[dbo].[fn_GetPeriods](@start_date, @end_date, @mode)
+    FROM [AlTasnimBI].[dbo].[fn_GetPeriods](
+             CASE @mode WHEN 'monthly'   THEN DATETRUNC(MONTH, @start_date)
+                        WHEN 'quarterly' THEN DATETRUNC(QUARTER, @start_date)
+                        WHEN 'yearly'    THEN DATETRUNC(YEAR, @start_date)
+                        ELSE @start_date END, @end_date, @mode)
     WHERE @mode IN ('weekly', 'monthly', 'quarterly', 'yearly')
     UNION ALL
     SELECT 1, 'Total', @end_date
@@ -208,7 +212,11 @@ SELECT seq, CAST(period_label AS NVARCHAR(100)) AS period_label,
 INTO #Periods
 FROM (
     SELECT seq, period_label, period_end
-    FROM [AlTasnimBI].[dbo].[fn_GetPeriods](@start_date, @end_date, @mode)
+    FROM [AlTasnimBI].[dbo].[fn_GetPeriods](
+             CASE @mode WHEN 'monthly'   THEN DATETRUNC(MONTH, @start_date)
+                        WHEN 'quarterly' THEN DATETRUNC(QUARTER, @start_date)
+                        WHEN 'yearly'    THEN DATETRUNC(YEAR, @start_date)
+                        ELSE @start_date END, @end_date, @mode)
     WHERE @mode IN ('weekly', 'monthly', 'quarterly', 'yearly')
     UNION ALL
     SELECT 1, 'Total', @end_date
@@ -257,7 +265,11 @@ SELECT seq, CAST(period_label AS NVARCHAR(100)) AS period_label,
 INTO #Periods
 FROM (
     SELECT seq, period_label, period_end
-    FROM [AlTasnimBI].[dbo].[fn_GetPeriods](@start_date, @end_date, @mode)
+    FROM [AlTasnimBI].[dbo].[fn_GetPeriods](
+             CASE @mode WHEN 'monthly'   THEN DATETRUNC(MONTH, @start_date)
+                        WHEN 'quarterly' THEN DATETRUNC(QUARTER, @start_date)
+                        WHEN 'yearly'    THEN DATETRUNC(YEAR, @start_date)
+                        ELSE @start_date END, @end_date, @mode)
     WHERE @mode IN ('weekly', 'monthly', 'quarterly', 'yearly')
     UNION ALL
     SELECT 1, 'Total', @end_date
@@ -326,7 +338,11 @@ SELECT seq, CAST(period_label AS NVARCHAR(100)) AS period_label,
 INTO #Periods
 FROM (
     SELECT seq, period_label, period_end
-    FROM [AlTasnimBI].[dbo].[fn_GetPeriods](@start_date, @end_date, @mode)
+    FROM [AlTasnimBI].[dbo].[fn_GetPeriods](
+             CASE @mode WHEN 'monthly'   THEN DATETRUNC(MONTH, @start_date)
+                        WHEN 'quarterly' THEN DATETRUNC(QUARTER, @start_date)
+                        WHEN 'yearly'    THEN DATETRUNC(YEAR, @start_date)
+                        ELSE @start_date END, @end_date, @mode)
     WHERE @mode IN ('weekly', 'monthly', 'quarterly', 'yearly')
     UNION ALL
     SELECT 1, 'Total', @end_date
@@ -382,7 +398,11 @@ SELECT seq, CAST(period_label AS NVARCHAR(100)) AS period_label,
 INTO #Periods
 FROM (
     SELECT seq, period_label, period_end
-    FROM [AlTasnimBI].[dbo].[fn_GetPeriods](@start_date, @end_date, @mode)
+    FROM [AlTasnimBI].[dbo].[fn_GetPeriods](
+             CASE @mode WHEN 'monthly'   THEN DATETRUNC(MONTH, @start_date)
+                        WHEN 'quarterly' THEN DATETRUNC(QUARTER, @start_date)
+                        WHEN 'yearly'    THEN DATETRUNC(YEAR, @start_date)
+                        ELSE @start_date END, @end_date, @mode)
     WHERE @mode IN ('weekly', 'monthly', 'quarterly', 'yearly')
     UNION ALL
     SELECT 1, 'Total', @end_date
@@ -437,7 +457,11 @@ SELECT seq, CAST(period_label AS NVARCHAR(100)) AS period_label,
 INTO #Periods
 FROM (
     SELECT seq, period_label, period_end
-    FROM [AlTasnimBI].[dbo].[fn_GetPeriods](@start_date, @end_date, @mode)
+    FROM [AlTasnimBI].[dbo].[fn_GetPeriods](
+             CASE @mode WHEN 'monthly'   THEN DATETRUNC(MONTH, @start_date)
+                        WHEN 'quarterly' THEN DATETRUNC(QUARTER, @start_date)
+                        WHEN 'yearly'    THEN DATETRUNC(YEAR, @start_date)
+                        ELSE @start_date END, @end_date, @mode)
     WHERE @mode IN ('weekly', 'monthly', 'quarterly', 'yearly')
     UNION ALL
     SELECT 1, 'Total', @end_date
@@ -490,12 +514,17 @@ DROP TABLE IF EXISTS #Periods, #Pop;
 
 SET @mode = LOWER(LTRIM(RTRIM(@mode)));
 
-SELECT seq, CAST(period_label AS NVARCHAR(100)) AS period_label, period_start,
+SELECT seq, CAST(period_label AS NVARCHAR(100)) AS period_label,
+       CASE WHEN period_start < @start_date THEN @start_date ELSE period_start END AS period_start,
        CASE WHEN period_end > @end_date THEN @end_date ELSE period_end END AS period_end
 INTO #Periods
 FROM (
     SELECT seq, period_label, period_start, period_end
-    FROM [AlTasnimBI].[dbo].[fn_GetPeriods](@start_date, @end_date, @mode)
+    FROM [AlTasnimBI].[dbo].[fn_GetPeriods](
+             CASE @mode WHEN 'monthly'   THEN DATETRUNC(MONTH, @start_date)
+                        WHEN 'quarterly' THEN DATETRUNC(QUARTER, @start_date)
+                        WHEN 'yearly'    THEN DATETRUNC(YEAR, @start_date)
+                        ELSE @start_date END, @end_date, @mode)
     WHERE @mode IN ('weekly', 'monthly', 'quarterly', 'yearly')
     UNION ALL
     SELECT 1, 'Total', @start_date, @end_date
@@ -564,7 +593,11 @@ SELECT seq, CAST(period_label AS NVARCHAR(100)) AS period_label,
 INTO #Periods
 FROM (
     SELECT seq, period_label, period_end
-    FROM [AlTasnimBI].[dbo].[fn_GetPeriods](@start_date, @end_date, @mode)
+    FROM [AlTasnimBI].[dbo].[fn_GetPeriods](
+             CASE @mode WHEN 'monthly'   THEN DATETRUNC(MONTH, @start_date)
+                        WHEN 'quarterly' THEN DATETRUNC(QUARTER, @start_date)
+                        WHEN 'yearly'    THEN DATETRUNC(YEAR, @start_date)
+                        ELSE @start_date END, @end_date, @mode)
     WHERE @mode IN ('weekly', 'monthly', 'quarterly', 'yearly')
     UNION ALL
     SELECT 1, 'Total', @end_date
@@ -623,7 +656,11 @@ SELECT seq, CAST(period_label AS NVARCHAR(100)) AS period_label,
 INTO #Periods
 FROM (
     SELECT seq, period_label, period_end
-    FROM [AlTasnimBI].[dbo].[fn_GetPeriods](@start_date, @end_date, @mode)
+    FROM [AlTasnimBI].[dbo].[fn_GetPeriods](
+             CASE @mode WHEN 'monthly'   THEN DATETRUNC(MONTH, @start_date)
+                        WHEN 'quarterly' THEN DATETRUNC(QUARTER, @start_date)
+                        WHEN 'yearly'    THEN DATETRUNC(YEAR, @start_date)
+                        ELSE @start_date END, @end_date, @mode)
     WHERE @mode IN ('weekly', 'monthly', 'quarterly', 'yearly')
     UNION ALL
     SELECT 1, 'Total', @end_date

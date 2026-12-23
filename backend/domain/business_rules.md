@@ -300,6 +300,9 @@ Verified behaviour of `fn_GetPeriods`:
 * The last period's `period_end` is already capped at `@end_date` (e.g. `Dec-26` ends on `@end_date`).
 * Labels look like `'Jan-26'` (monthly) and `'Q1-26'` (quarterly).
 * An unknown mode returns NO rows.
+* It counts on from the start date it is given, so with a start that is not the 1st it LEAVES OUT DAYS: monthly
+  from 15 January returns 15-31 January, then 15-28 February, 15-31 March and so on. That is why Block 1
+  gives it the 1st of the month, quarter or year and then trims the first period back to `@start_date`.
 * It recurses internally: ranges longer than 100 periods (e.g. weekly over two years) fail unless the
   statement that reads it ends with `OPTION (MAXRECURSION 1000)`. Always add it.
 

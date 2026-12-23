@@ -32,7 +32,7 @@ SET NOCOUNT ON;
 
 DROP TABLE IF EXISTS #Periods, #Pop;                               -- only for multi-step logic
 
-SELECT ... INTO #Periods FROM [AlTasnimBI].[dbo].[fn_GetPeriods](@start_date, @end_date, @mode) ...;
+SELECT ... INTO #Periods FROM [AlTasnimBI].[dbo].[fn_GetPeriods](CASE @mode ... END, @end_date, @mode) ...;
 SELECT ... INTO #Pop     FROM [AlTasnimBI].[well].[well_master] wm ...;
 
 SELECT p.period_label AS [Period], COUNT(...) AS [Result_Name]     -- ONE final, row-returning SELECT

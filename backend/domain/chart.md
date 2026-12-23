@@ -38,7 +38,11 @@ SELECT seq, CAST(period_label AS NVARCHAR(100)) AS period_label,
 INTO #Periods
 FROM (
     SELECT seq, period_label, period_end
-    FROM [AlTasnimBI].[dbo].[fn_GetPeriods](@start_date, @end_date, @mode)
+    FROM [AlTasnimBI].[dbo].[fn_GetPeriods](
+             CASE @mode WHEN 'monthly'   THEN DATETRUNC(MONTH, @start_date)
+                        WHEN 'quarterly' THEN DATETRUNC(QUARTER, @start_date)
+                        WHEN 'yearly'    THEN DATETRUNC(YEAR, @start_date)
+                        ELSE @start_date END, @end_date, @mode)
     WHERE @mode IN ('weekly', 'monthly', 'quarterly', 'yearly')
     UNION ALL
     SELECT 1, 'Total', @end_date
@@ -53,9 +57,25 @@ What may change:
   period at all: keep both defaults.
 - Replace a date ONLY when the request itself names a different one, and only the side it names:
   "since 2024" changes `@start_date` alone, "up to 30 June" changes `@end_date` alone.
+- A named period changes BOTH dates, to its first and its last day, as in this table. No year named means
+  this year. Only "this month", "this quarter" and "this year" end today.
+
+  | Request says | `@start_date` | `@end_date` |
+  |---|---|---|
+  | "in March" | `DATEFROMPARTS(YEAR(GETDATE()), 3, 1)` | `EOMONTH(DATEFROMPARTS(YEAR(GETDATE()), 3, 1))` |
+  | "in Q2" | `DATEFROMPARTS(YEAR(GETDATE()), 4, 1)` | `DATEFROMPARTS(YEAR(GETDATE()), 6, 30)` |
+  | "this month" | `DATEFROMPARTS(YEAR(GETDATE()), MONTH(GETDATE()), 1)` | `CAST(GETDATE() AS DATE)` |
+  | "last month" | `DATEADD(DAY, 1, EOMONTH(GETDATE(), -2))` | `EOMONTH(GETDATE(), -1)` |
+  | "last year" | `DATEFROMPARTS(YEAR(GETDATE()) - 1, 1, 1)` | `DATEFROMPARTS(YEAR(GETDATE()) - 1, 12, 31)` |
+  | "in 2025" | `DATEFROMPARTS(2025, 1, 1)` | `DATEFROMPARTS(2025, 12, 31)` |
+
+- The two dates are the ONLY place a period is written. Never put a month, quarter or year in a `WHERE`, an
+  `ON` or `#Periods`: the dashboard changes the two dates, and the script would then return nothing.
 - `@mode` stays `'total'` unless the request asks for a breakdown: "per month" → `'monthly'`,
   a "trend", or a chart that names no split, with no interval named → `'monthly'`.
 - Never rename, retype, reorder or drop a parameter.
+- The `CASE @mode` inside `fn_GetPeriods(...)` moves the start back to the 1st of its month, quarter or year.
+  Without it the function leaves out days, and wells, whenever `@start_date` is not the 1st. Never simplify it.
 - Extra parameters the request defines go after `@mode`, before `SET NOCOUNT ON;`. Invent none.
 - `DROP TABLE IF EXISTS` lists every #temp table the script creates: `#Periods, #Pop, #Ranked`.
 
@@ -85,11 +105,15 @@ How to apply it:
   - *each period's own value* ("each month", "per quarter", "monthly trend"):
     `<event_date> BETWEEN p.period_start AND p.period_end`. For this, also carry `period_start`
     through all three SELECT lists, right after `period_label`; its value in the 'Total' row is
-    `@start_date`.
+    `@start_date`, and the outer list writes it as
+    `CASE WHEN period_start < @start_date THEN @start_date ELSE period_start END AS period_start`.
 - **A list of records for a dated event** ("which wells are completed", "wells with a rig-on date"):
   filter with `<event_date> BETWEEN @start_date AND @end_date`. Do not read `#Periods` or add a
   `[Period]` column.
-- **No dated event, outstanding work, or all time asked for**: include Block 1, but do not read
+- **A trend, or a chart per period, for all time**: it still needs its periods. Use `#Periods` as usual and
+  change only the default start, to the first event:
+  `DECLARE @start_date DATE = (SELECT MIN(NULLIF(GREATEST(TRY_CAST(wm.eng_completion_date AS DATE), '1900-01-01'), '1900-01-01')) FROM [AlTasnimBI].[well].[well_master] wm);`
+- **No dated event, outstanding work, or one figure or a list for all time**: include Block 1, but do not read
   `#Periods` and do not add a date filter. Examples: "how many wells are there", "wells per cluster",
   "list employees". Showing a date column does not make it an event.
 
