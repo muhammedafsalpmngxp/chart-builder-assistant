@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import re
 
-from app.graph.nodes._common import history_for
+from app.graph.nodes.memory import history_for
 from app.graph.prompts import SQL_AUTHOR_SYSTEM
 from app.graph.state import AgentState
 from app.llm import chat

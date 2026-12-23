@@ -1,4 +1,4 @@
-import type { Message } from "./types";
+import type { ChatMemory, Message } from "./types";
 
 /**
  * Past conversations, kept in this browser only.
@@ -12,6 +12,8 @@ export interface Chat {
   title: string;
   updatedAt: number;
   messages: Message[];
+  /** The server's memory of this chat's older turns, once the chat is long enough to need one. */
+  memory?: ChatMemory;
 }
 
 const KEY = "altasnim.chats.v1";

@@ -12,16 +12,6 @@ import type { InfoResponse, Message, Turn } from "./types";
 import { useSpeaker } from "./voice/useSpeaker";
 import { useVoiceRecorder } from "./voice/useVoiceRecorder";
 
-/**
- * How many past exchanges to replay to the API.
- *
- * The server caps this again at HISTORY_TURNS (default 3) and stays the authority; a few
- * extra are sent so raising that setting needs no frontend rebuild. Without a slice the
- * ENTIRE session was posted on every request, so a long conversation grew the payload
- * without limit - the server then discarded all but the last few turns anyway.
- */
-const HISTORY_TURNS_SENT = 10;
-
 const isNarrow = () => window.matchMedia("(max-width: 820px)").matches;
 
 /** The API is stateless — the client owns the conversation and replays it every turn. */
@@ -32,7 +22,7 @@ function historyFrom(list: Message[]): Turn[] {
       turns.push({ user: list[i].text, assistant: list[i + 1].text });
     }
   }
-  return turns.slice(-HISTORY_TURNS_SENT);
+  return turns;
 }
 
 /** A question together with its answer: the unit that is scrolled to and laid out. */
@@ -152,7 +142,12 @@ export default function App() {
     const replyId = `a${stamp}`;
     const reply: Message = { id: replyId, role: "assistant", text: "", pending: "Thinking" };
 
-    const history = historyFrom(messages);
+    // Turns the server already has in its memory of this chat are not sent again. A memory that claims
+    // more turns than the chat has cannot belong to it: send everything and let the server start over.
+    const allTurns = historyFrom(messages);
+    const kept = chats.find((c) => c.id === chatId)?.memory;
+    const memory = kept && kept.turns <= allTurns.length ? kept : undefined;
+    const history = allTurns.slice(memory?.turns ?? 0);
     const now = Date.now();
     setChats((prev) => {
       const chat = prev.find((c) => c.id === chatId) ?? {
@@ -181,7 +176,7 @@ export default function App() {
     const fail = (text: string) => patch({ text, error: true, pending: undefined });
 
     await streamChat(
-      { question, history, include_sql: true },
+      { question, history, memory, include_sql: true },
       {
         // The backend reports the real step it just finished. A heartbeat carries no stage, so
         // the last real one is kept and only the elapsed time ticks up.
@@ -202,6 +197,9 @@ export default function App() {
             pending: undefined,
             fresh: true,
           });
+          setChats((prev) =>
+            prev.map((c) => (c.id === chatId ? { ...c, memory: payload.memory ?? undefined } : c)),
+          );
           // Read the answer back only for a spoken question. speak() is fire-and-forget and
           // swallows its own errors, so a TTS problem can never affect the answer on screen.
           if (speakReply && payload.answer) void speaker.speak(payload.answer);

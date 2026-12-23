@@ -1,11 +1,12 @@
 """Assemble the LangGraph state machine that turns a request into a validated T-SQL script.
 
-Every turn starts at `prepare` (deterministic, no LLM). The Clarifier then ends the turn with a
+Every turn starts at `prepare` (deterministic, no LLM). `memory` then keeps the chat within its budget
+(an LLM call only when a long chat outgrows it). The Clarifier ends the turn with a
 question when the request could mean more than one thing; otherwise it goes on to the SQL Author. The
 deliverable is always a SQL script, so there is no routing agent, no small-talk agent and no chart
 step. There is ONE pipeline, used for every question, and it always includes the Verifier:
-    prepare -> clarifier -> sql_author -> validator -> executor -> verifier -> synthesize
-CLARIFIER_AGENT=0 in .env leaves the Clarifier out: prepare then goes straight to the SQL Author.
+    prepare -> memory -> clarifier -> sql_author -> validator -> executor -> verifier -> synthesize
+CLARIFIER_AGENT=0 in .env leaves the Clarifier out: memory then goes straight to the SQL Author.
 """
 from __future__ import annotations
 
@@ -15,6 +16,7 @@ from app.config import settings
 from app.graph.nodes.analysis import analysis_node
 from app.graph.nodes.clarifier import clarifier_node
 from app.graph.nodes.executor import executor_node
+from app.graph.nodes.memory import memory_node
 from app.graph.nodes.planner import planner_node
 from app.graph.nodes.sql_author import sql_author_node
 from app.graph.nodes.synthesize import synthesize_node
@@ -66,7 +68,7 @@ def prepare_node(state: AgentState) -> dict:
         "plan": "",
         "clarify_question": "",
         "clarify_options": [],
-        "is_followup": bool(state.get("history")),
+        "is_followup": bool(state.get("history") or state.get("memory")),
         # reset per-turn working state
         "chart": {},
         "steps": [],
@@ -143,6 +145,7 @@ def _route_after_verifier(state: AgentState) -> str:
 def build_graph():
     g = StateGraph(AgentState)
     g.add_node("prepare", prepare_node)
+    g.add_node("memory", memory_node)
     g.add_node("clarifier", clarifier_node)
     g.add_node("planner", planner_node)
     g.add_node("sql_author", sql_author_node)
@@ -153,7 +156,8 @@ def build_graph():
     g.add_node("verifier", verifier_node)
 
     g.add_edge(START, "prepare")
-    g.add_edge("prepare", "clarifier" if settings.clarifier_agent else "sql_author")
+    g.add_edge("prepare", "memory")
+    g.add_edge("memory", "clarifier" if settings.clarifier_agent else "sql_author")
     g.add_conditional_edges(
         "clarifier", _route_after_clarifier, {"sql_author": "sql_author", END: END}
     )

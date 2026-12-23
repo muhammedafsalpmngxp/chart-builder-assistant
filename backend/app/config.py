@@ -81,17 +81,12 @@ class Settings:
     # SEPARATE from max_sql_retries on purpose: sharing one counter let unrelated syntax errors
     # earlier in the turn leave the Verifier with no rewrites left.
     verify_retries: int = field(default_factory=lambda: _get_int("VERIFY_RETRIES", 1))
-    # Conversation memory: how many previous exchanges (question + answer) the agents can see.
-    #
-    # ONE setting on purpose. This used to be governed by three separate numbers that disagreed —
-    # MAX_HISTORY_TURNS=6 in the API, MAX_HISTORY=6 in the CLI, and a max_turns=3 default inside
-    # format_history(). The smallest always won, so the agents saw 3 while two constants advertised
-    # 6, and raising either of them silently did nothing.
-    #
-    # Default 3 preserves exactly the behaviour that was in effect before this was consolidated.
-    # Raising it costs little (measured: +338 tokens per turn on short answers, +4k on long ones),
-    # but the router and the Verifier both read history, so change it deliberately and re-test.
-    history_turns: int = field(default_factory=lambda: max(0, _get_int("HISTORY_TURNS", 3)))
+    # Working memory: how much of the current chat the agents read word for word, in tokens
+    # (estimated). Beyond it, older scripts are folded and older turns summarised, see
+    # graph/nodes/memory.py; that background adds at most about 1,500 tokens on top.
+    memory_max_tokens: int = field(
+        default_factory=lambda: max(1_000, _get_int("MEMORY_MAX_TOKENS", 6_000))
+    )
     # The Clarifier agent, which asks the user when a request has more than one meaning. 0 skips it:
     # the SQL Author gets every message directly and picks a meaning itself. On when unset or blank.
     clarifier_agent: bool = field(

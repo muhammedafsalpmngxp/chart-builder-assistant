@@ -41,6 +41,7 @@ def _agent_label(system: str) -> str:
             from app.graph import prompts as p  # deferred: avoids any import cycle
 
             _PROMPT_LABELS = {
+                id(p.MEMORY_SYSTEM): "memory",
                 id(p.CLARIFIER_SYSTEM): "clarifier",
                 id(p.PLANNER_SYSTEM): "planner",
                 id(p.SQL_AUTHOR_SYSTEM): "sql_author",
@@ -74,9 +75,11 @@ def _agent_label(system: str) -> str:
 #                              nothing. Its prompt fights verbosity in a dozen places.
 #   clarifier   low/low      - one decision, on EVERY turn, so it must be quick. Its reasoning is written
 #                              out in the reply ("readings"), which costs less than a higher effort.
+#   memory      low/low      - a short summary, only when a long chat outgrows its budget.
 # Agents absent from this map (planner) are hardcoded fast=True and so never reach a reasoning
 # model at all.
 _AGENT_TUNING: dict[str, tuple[str, str]] = {
+    "memory": ("low", "low"),
     "clarifier": ("low", "low"),
     "sql_author": ("high", "low"),
     "verifier": ("high", "low"),

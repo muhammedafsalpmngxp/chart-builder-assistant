@@ -13,6 +13,14 @@ export interface Turn {
   assistant: string;
 }
 
+/** What the server knows of a chat's older turns. Opaque: kept with the chat and sent back unchanged. */
+export interface ChatMemory {
+  summary: string;
+  index: string[];
+  /** How many of the chat's oldest turns are in here. They are no longer sent as history. */
+  turns: number;
+}
+
 export interface ChartSeries {
   name: string;
   data: number[];
@@ -45,6 +53,7 @@ export interface DataPayload {
 export interface ChatRequest {
   question: string;
   history: Turn[];
+  memory?: ChatMemory;
   include_sql: boolean;
 }
 
@@ -65,6 +74,8 @@ export interface ChatResponse {
   route: Route;
   /** Present only when route is "clarify"; `answer` holds the same thing as text. */
   clarify?: Clarify | null;
+  /** Null while every turn of the chat is still shown to the agents. */
+  memory?: ChatMemory | null;
   needs_analysis: boolean;
   /** False when the data behind this answer did not pass independent verification. */
   verified: boolean;

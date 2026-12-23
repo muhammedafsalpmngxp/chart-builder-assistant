@@ -23,7 +23,6 @@ from app.config import settings
 from app.db.connection import ping
 from app.db.introspect import build_schema_text, build_value_hints
 from app.graph.build import build_graph
-from app.graph.nodes._common import recent_history
 from app.observability import get_logger, log_path, setup_logging
 
 console = Console()
@@ -77,7 +76,8 @@ def main() -> None:
         return
 
     graph = build_graph()
-    history: list[dict[str, str]] = []
+    history: list[dict[str, str]] = []  # the turns that are not in `memory` yet
+    memory: dict = {}
 
     while True:
         try:
@@ -92,13 +92,14 @@ def main() -> None:
             break
         if question.lower() == "reset":
             history.clear()
+            memory = {}
             console.print("[dim]Conversation cleared.[/]\n")
             continue
 
         start = time.perf_counter()
         try:
             result = graph.invoke(
-                {"question": question, "history": history, "schema": schema},
+                {"question": question, "history": history, "memory": memory, "schema": schema},
                 config={"recursion_limit": RECURSION_LIMIT},
             )
         except Exception as exc:  # noqa: BLE001
@@ -122,6 +123,7 @@ def main() -> None:
         console.print(f"[dim]({elapsed:.1f}s)[/]\n")
 
         history.append({"user": question, "assistant": answer})
-        # Bound the list so a long session cannot grow without limit. Same setting the agents read,
-        # so the CLI and the API remember exactly the same amount.
-        history[:] = recent_history(history)
+        # Turns that moved into the memory leave the list, exactly as an API client does it.
+        moved = result.get("memory") or {}
+        del history[: moved.get("turns", 0) - memory.get("turns", 0)]
+        memory = moved

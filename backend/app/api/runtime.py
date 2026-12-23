@@ -155,6 +155,7 @@ class Runtime:
         self,
         question: str,
         history: list[dict[str, str]],
+        memory: dict[str, Any],
         on_node: Callable[[str], None] | None = None,
     ) -> dict:
         # Token accounting is per-thread, and this method IS the worker thread that makes every
@@ -166,6 +167,7 @@ class Runtime:
             payload = {
                 "question": question,
                 "history": history,
+                "memory": memory,
                 "schema": self.schema,
             }
             config = {"recursion_limit": RECURSION_LIMIT}
@@ -218,6 +220,7 @@ class Runtime:
         self,
         question: str,
         history: list[dict[str, str]],
+        memory: dict[str, Any],
         on_node: Callable[[str], None] | None = None,
     ) -> tuple[dict, float]:
         """Run one agent turn in a worker thread. Returns (result, elapsed_seconds).
@@ -226,7 +229,7 @@ class Runtime:
         thread-safe (the SSE endpoint hands it a queue).
         """
         start = time.perf_counter()
-        result = await asyncio.to_thread(self._invoke, question, history, on_node)
+        result = await asyncio.to_thread(self._invoke, question, history, memory, on_node)
         elapsed = time.perf_counter() - start
         log.info("API turn done in %.2fs", elapsed)
         return result, elapsed

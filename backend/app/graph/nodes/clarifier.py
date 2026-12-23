@@ -15,9 +15,7 @@ users here mean. How it should think is in CLARIFIER_SYSTEM.
 """
 from __future__ import annotations
 
-import re
-
-from app.graph.nodes._common import format_history, open_questions
+from app.graph.nodes.memory import format_history, open_questions, without_scripts
 from app.graph.prompts import CLARIFIER_SYSTEM
 from app.graph.state import AgentState
 from app.llm import chat
@@ -31,25 +29,6 @@ MIN_OPTIONS, MAX_OPTIONS = 2, 5
 MAX_IN_A_ROW = 4
 # A message this long is a full specification: it defines its own terms, so there is nothing to ask.
 SPEC_CHARS = 600
-
-_SCRIPT = re.compile(r"```sql\s*(.*?)```", re.DOTALL | re.IGNORECASE)
-
-
-def _brief(history: list[dict[str, str]] | None) -> list[dict[str, str]]:
-    """The turns with each script reduced to its title comment.
-
-    A script runs to thousands of characters and says nothing about what the user MEANT that its
-    title does not. Dropping the body keeps this step fast.
-    """
-
-    def title(match: re.Match) -> str:
-        first = match.group(1).strip().split("\n", 1)[0].lstrip("- ").strip()
-        return f"[returned a SQL script: {first}]"
-
-    return [
-        {"user": t.get("user", ""), "assistant": _SCRIPT.sub(title, t.get("assistant", ""))}
-        for t in history or []
-    ]
 
 
 def _options(raw: object) -> list[dict[str, str]]:
@@ -84,7 +63,7 @@ def clarifier_node(state: AgentState) -> dict:
             # The schema goes first: it is the same on every call, so the provider can cache it.
             "DATABASE SCHEMA (what can be answered):\n"
             f"{state.get('schema', '')}\n\n"
-            f"{format_history(_brief(history), len(history or []))}CURRENT MESSAGE: {question}\n\n"
+            f"{format_history(without_scripts(history), state.get('memory'))}CURRENT MESSAGE: {question}\n\n"
             + (
                 "You have asked enough questions. Do not ask another: join what is known and answer "
                 "with clear = true.\n\n"

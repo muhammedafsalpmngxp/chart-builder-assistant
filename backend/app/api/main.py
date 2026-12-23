@@ -7,8 +7,8 @@ Docs at /docs. The agent graph, prompts, guards and DB layer are reused unchange
 terminal CLI (`python main.py`) is unaffected.
 
 The API is STATELESS: there is no server-side session store. For a follow-up question the
-client replays the previous turns in `history`, so any number of API instances can serve any
-request.
+client replays the previous turns in `history` and sends back the `memory` of the last response, so
+any number of API instances can serve any request.
 """
 from __future__ import annotations
 
@@ -29,6 +29,7 @@ from app.api import export as export_svc
 from app.api import export_formats as fmt
 from app.api.schemas import (
     ChartSpec,
+    ChatMemory,
     ChatRequest,
     ChatResponse,
     Clarify,
@@ -40,7 +41,7 @@ from app.api.schemas import (
     ReadyResponse,
 )
 from app.config import settings
-from app.graph.nodes._common import final_step, recent_history
+from app.graph.nodes._common import final_step
 from app.observability import get_logger, setup_logging
 from app.tracing import flush as tracing_flush
 
@@ -48,9 +49,6 @@ API_KEY = os.getenv("API_KEY", "").strip()
 CORS_ORIGINS = [
     o.strip() for o in os.getenv("CORS_ORIGINS", "*").split(",") if o.strip()
 ]
-# How many previous exchanges reach the graph. Governed by ONE setting (HISTORY_TURNS) rather than
-# a constant here: the value that used to live at this line said 6 while the agents actually saw 3,
-# because format_history() capped tighter downstream and the smaller number always won.
 
 
 @asynccontextmanager
@@ -133,7 +131,18 @@ def _require_ready() -> None:
 
 def _history(req: ChatRequest) -> list[dict[str, str]]:
     """Client-supplied turns, in the shape the agent graph expects."""
-    return recent_history([{"user": t.user, "assistant": t.assistant} for t in req.history])
+    return [{"user": t.user, "assistant": t.assistant} for t in req.history]
+
+
+def _memory_in(req: ChatRequest) -> dict:
+    """The memory the client kept from the previous turn; {} when there is none."""
+    return req.memory.model_dump() if req.memory and req.memory.turns else {}
+
+
+def _memory_out(result: dict) -> ChatMemory | None:
+    """The memory for the client to keep. None while every turn of the chat is still shown."""
+    memory = result.get("memory")
+    return ChatMemory(**memory) if memory else None
 
 
 def _chart(result: dict) -> ChartSpec | None:
@@ -179,6 +188,7 @@ def _build_response(req: ChatRequest, result: dict, elapsed: float) -> ChatRespo
         answer=result.get("answer") or "(no answer produced)",
         route=result.get("route", "sql"),
         clarify=_clarify(result),
+        memory=_memory_out(result),
         needs_analysis=bool(result.get("needs_analysis", False)),
         # Non-sql routes never run verification, so they are reported as verified.
         verified=bool(result.get("verify_ok", True)),
@@ -278,7 +288,7 @@ async def chat(req: ChatRequest) -> ChatResponse:
     """Ask a question. Send previous turns in `history` for follow-ups."""
     _require_ready()
     try:
-        result, elapsed = await runtime.run_turn(req.question, _history(req))
+        result, elapsed = await runtime.run_turn(req.question, _history(req), _memory_in(req))
     except Exception as exc:  # noqa: BLE001
         get_logger().exception("API chat failed")
         raise HTTPException(status_code=500, detail=_friendly_error(exc)) from exc
@@ -293,7 +303,7 @@ async def chat_stream(req: ChatRequest) -> StreamingResponse:
     turn runs and then the final answer - enough to keep a UI responsive during a long turn.
     """
     _require_ready()
-    history = _history(req)
+    history, memory_in = _history(req), _memory_in(req)
 
     async def events():
         def sse(event: str, payload: dict) -> str:
@@ -309,7 +319,7 @@ async def chat_stream(req: ChatRequest) -> StreamingResponse:
         def on_node(name: str) -> None:
             loop.call_soon_threadsafe(steps.put_nowait, name)
 
-        task = asyncio.create_task(runtime.run_turn(req.question, history, on_node))
+        task = asyncio.create_task(runtime.run_turn(req.question, history, memory_in, on_node))
 
         # Report real progress as it happens; the timer is only a fallback so the connection
         # stays open and the user still sees movement between slow steps.
@@ -344,6 +354,7 @@ async def chat_stream(req: ChatRequest) -> StreamingResponse:
         if chart is not None:
             yield sse("chart", chart.model_dump())
         clarify = _clarify(result)
+        memory_out = _memory_out(result)
 
         yield sse(
             "done",
@@ -351,6 +362,7 @@ async def chat_stream(req: ChatRequest) -> StreamingResponse:
                 "answer": result.get("answer") or "",
                 "route": result.get("route", "sql"),
                 "clarify": clarify.model_dump() if clarify is not None else None,
+                "memory": memory_out.model_dump() if memory_out is not None else None,
                 "verified": bool(result.get("verify_ok", True)),
                 "mode": "deep",
                 "latency_seconds": round(elapsed, 2),

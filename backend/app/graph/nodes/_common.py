@@ -3,74 +3,11 @@ from __future__ import annotations
 
 from typing import Any
 
-from app.config import settings
-from app.graph.state import AgentState
-
-
-def open_questions(history: list[dict[str, str]] | None) -> int:
-    """How many of the latest replies were questions to the user, i.e. held no script.
-
-    Every finished turn returns a script, so the run of script-less replies at the end IS the
-    clarification still going on. Read from the transcript because the API keeps no state.
-    """
-    count = 0
-    for turn in reversed(history or []):
-        if "```sql" in (turn.get("assistant") or "").lower():
-            break
-        count += 1
-    return count
-
-
-def recent_history(history: list[dict[str, str]]) -> list[dict[str, str]]:
-    """The turns the agents may see: the last HISTORY_TURNS, and always the whole open clarification.
-
-    HISTORY_TURNS limits how much finished conversation is remembered. A clarification is one request
-    spread over several messages: with HISTORY_TURNS=1 the second question would already have pushed
-    out what the user originally asked for.
-    """
-    keep = max(settings.history_turns, open_questions(history))
-    return history[-keep:] if keep > 0 else []
-
-
-def format_history(history: list[dict[str, str]] | None, max_turns: int | None = None) -> str:
-    """Render the last few turns for multi-turn context (e.g. 'now group by month').
-
-    max_turns defaults to settings.history_turns (HISTORY_TURNS in .env). It used to be a hardcoded
-    3 that silently overrode the API's own MAX_HISTORY_TURNS=6, so raising that constant had no
-    effect — the tighter of the two always won. One setting now governs the whole chain.
-    """
-    if not history:
-        return ""
-    limit = settings.history_turns if max_turns is None else max_turns
-    recent = history[-limit:] if limit > 0 else []
-    if not recent:
-        return ""
-    lines = ["CONVERSATION SO FAR:"]
-    for turn in recent:
-        u = turn.get("user", "").strip()
-        a = turn.get("assistant", "").strip()
-        if u:
-            lines.append(f"User: {u}")
-        if a:
-            lines.append(f"Assistant: {a}")
-    lines.append("")
-    return "\n".join(lines)
-
-
-def history_for(state: AgentState) -> str:
-    """The transcript for a DOWNSTREAM agent - empty unless this turn is a follow-up.
-
-    Most questions stand on their own, and for those the transcript is dead weight in five
-    prompts - two of which (sql_author, verifier) also carry the whole schema block and run on
-    the MAIN model tier. Gating on the is_followup flag keeps history where it
-    earns its cost and drops it everywhere else.
-
-    Fails OPEN by construction - prepare_node sets the flag whenever there IS history, so an absent or
-    unparseable verdict behaves exactly as it did before this gate existed.
-    """
-    if not state.get("is_followup"):
-        return ""
-    return format_history(state.get("history"))
+# Heads a script the Verifier did not approve. Shared: the Synthesizer adds it, the memory skips it.
+UNVERIFIED_NOTE = (
+    "-- ⚠ NOT FULLY VERIFIED: this script runs, but the automatic review could not confirm it\n"
+    "--   implements every rule of the request. Review it before use.\n"
+)
 
 
 def rows_to_markdown(columns: list[str], rows: list[list[Any]], max_rows: int = 100) -> str:

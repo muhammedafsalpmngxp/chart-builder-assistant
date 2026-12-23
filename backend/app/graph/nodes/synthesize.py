@@ -7,7 +7,7 @@ be what was checked. A model re-typing it could silently change a character.
 """
 from __future__ import annotations
 
-from app.graph.nodes._common import final_step
+from app.graph.nodes._common import UNVERIFIED_NOTE, final_step
 from app.graph.prompts import SYNTHESIZE_SYSTEM
 from app.graph.state import AgentState
 from app.llm import chat
@@ -15,11 +15,6 @@ from app.observability import get_logger
 from app.utils import strip_think
 
 log = get_logger()
-
-UNVERIFIED_NOTE = (
-    "-- ⚠ NOT FULLY VERIFIED: this script runs, but the automatic review could not confirm it\n"
-    "--   implements every rule of the request. Review it before use.\n"
-)
 
 
 def synthesize_node(state: AgentState) -> dict:

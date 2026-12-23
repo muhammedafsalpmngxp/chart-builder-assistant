@@ -2,7 +2,8 @@
 from __future__ import annotations
 
 from app.config import settings
-from app.graph.nodes._common import history_for, render_steps
+from app.graph.nodes._common import render_steps
+from app.graph.nodes.memory import history_for
 from app.graph.prompts import ANALYSIS_SYSTEM
 from app.graph.state import AgentState
 from app.llm import chat

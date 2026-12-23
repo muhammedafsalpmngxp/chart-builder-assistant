@@ -7,7 +7,8 @@ reword an answer built on data that was already wrong — which it has no way to
 from __future__ import annotations
 
 from app.config import settings
-from app.graph.nodes._common import history_for, render_steps
+from app.graph.nodes._common import render_steps
+from app.graph.nodes.memory import history_for
 from app.graph.prompts import VERIFIER_SYSTEM
 from app.graph.sqlcheck import check as sql_concerns
 from app.graph.state import AgentState

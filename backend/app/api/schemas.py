@@ -7,8 +7,8 @@ from pydantic import BaseModel, Field, field_validator
 
 
 # ── Replayed-history limits ─────────────────────────────────────────────────────────
-# The API caps how MANY turns it uses (settings.history_turns, default 3) but nothing bounded how
-# BIG one is: `user`/`assistant` were plain `str` and the transcript arrives from the client. One
+# The working memory limits how much of a chat the agents read (graph/nodes/memory.py), but the newest
+# turns are always shown in full, and nothing bounded how BIG one is: `user`/`assistant` were plain `str` and the transcript arrives from the client. One
 # oversized turn reaches several agent prompts (planner, sql_author, analysis, verifier,
 # synthesize), so the caller - not this server - decided how much work a request cost.
 #
@@ -21,9 +21,10 @@ from pydantic import BaseModel, Field, field_validator
 # is already in memory by the time a validator runs.
 MAX_TURN_USER_CHARS = 4_000
 MAX_TURN_ASSISTANT_CHARS = 20_000
-# Only the last `settings.history_turns` are ever used, so anything past this is pure transport
-# cost. Trimmed rather than rejected, so a client that replays a whole session still works.
-MAX_REPLAYED_TURNS = 20
+# The same for the memory a client sends back. All of them are above what the memory node produces.
+MAX_MEMORY_SUMMARY_CHARS = 4_000
+MAX_MEMORY_LINES = 20
+MAX_MEMORY_LINE_CHARS = 400
 
 
 def _bound(text: str, limit: int) -> str:
@@ -51,14 +52,43 @@ class Turn(BaseModel):
         return _bound(value, MAX_TURN_ASSISTANT_CHARS)
 
 
+class ChatMemory(BaseModel):
+    """What is known of a chat's older turns. Opaque to the client: store it, send it back unchanged."""
+
+    summary: str = ""
+    index: list[str] = []
+    turns: int = Field(
+        0,
+        ge=0,
+        description="How many of the chat's oldest turns are in here. Leave those out of `history`.",
+    )
+
+    @field_validator("summary")
+    @classmethod
+    def _bound_summary(cls, value: str) -> str:
+        return _bound(value, MAX_MEMORY_SUMMARY_CHARS)
+
+    @field_validator("index")
+    @classmethod
+    def _bound_index(cls, value: list[str]) -> list[str]:
+        return [_bound(line, MAX_MEMORY_LINE_CHARS) for line in value[-MAX_MEMORY_LINES:]]
+
+
 class ChatRequest(BaseModel):
     question: str = Field(..., min_length=1, description="The user's question.")
     history: list[Turn] = Field(
         default_factory=list,
         description=(
             "Previous turns, oldest first. The API is stateless - the client owns the "
-            "conversation and replays it here for follow-up questions. Only the last few "
-            "turns are used; longer transcripts and oversized turns are trimmed, not rejected."
+            "conversation and replays it here for follow-up questions: every turn that is not "
+            "in `memory` yet. Oversized turns are trimmed, not rejected."
+        ),
+    )
+    memory: Optional[ChatMemory] = Field(
+        None,
+        description=(
+            "The `memory` of the previous response in this chat, unchanged. Null on the first "
+            "question. Without it, a long chat is summarised again on every question."
         ),
     )
     include_sql: bool = Field(
@@ -75,11 +105,6 @@ class ChatRequest(BaseModel):
             "accepted so that older clients keep working."
         ),
     )
-
-    @field_validator("history")
-    @classmethod
-    def _bound_history(cls, value: list[Turn]) -> list[Turn]:
-        return value[-MAX_REPLAYED_TURNS:]
 
 
 class DataPayload(BaseModel):
@@ -139,6 +164,8 @@ class ChatResponse(BaseModel):
     # Present only when route is "clarify". `answer` holds the same question and choices as text, for
     # clients that have no buttons.
     clarify: Optional[Clarify] = None
+    # The chat's working memory. Send it back with the next question. Null while the chat is short.
+    memory: Optional[ChatMemory] = None
     needs_analysis: bool = False
     # False when the data behind this answer did not pass independent verification. The answer
     # text also says so, but this flag lets a client flag it visually without parsing prose.

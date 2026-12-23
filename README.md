@@ -67,8 +67,8 @@ Notes:
 
 ## How it works — agents vs. nodes
 
-A LangGraph state machine coordinates **10 steps**. **6 are LLM agents** (only 3 of them — Clarifier,
-SQL Author and Verifier — actually run today). **4 are deterministic code, with no AI involved** — the
+A LangGraph state machine coordinates **11 steps**. **7 are LLM agents** (only 4 of them — Clarifier,
+SQL Author, Verifier and, in a long chat, Memory — actually run today). **4 are deterministic code, with no AI involved** — the
 start step, the safety check, the quick schema check and the database call always behave the same
 way for the same input, on purpose. There is **no routing agent, small-talk agent or chart step**:
 every message goes to the SQL Author, because the deliverable is always a SQL script. The one
@@ -79,6 +79,7 @@ Set `CLARIFIER_AGENT=0` in `.env` to leave the Clarifier out.
 
 | Agent | Role |
 |---|---|
+| **Memory** | Keeps the current chat within `MEMORY_MAX_TOKENS` before any agent reads it (see [Working memory](#working-memory)). Code does the trimming; the LLM is called only when old turns leave the transcript, to update a short summary. If that call fails, the previous summary is kept |
 | **Clarifier** | Reads every message first and works out what it could mean, using the business rules, the schema and [`backend/domain/clarify.md`](backend/domain/clarify.md) (notes on which words are settled here and which are not). When two or more meanings with different figures are left, it ends the turn with a question and choices it writes for that message; the user picks one or types their own. It judges the joined request again after every answer and keeps asking, one thing at a time (at most 4 in a row), until one meaning is left. It never asks about cluster, plant or dates: every script has filters for those. Otherwise the message passes through untouched. If the check itself fails, the message goes on as if it were clear |
 | **Planner** | ReAct controller — kept in the graph but not used now (`multi_step` is always false: one script handles multi-step logic with #temp tables) |
 | **SQL Author** | Writes one read-only T-SQL **script** in the house style, following the request or specification exactly (knows the schema, business rules, allowed functions, few-shots). A message that asks for no data (e.g. "hi") gets a one-line script returning a short prompt to describe the data needed |
@@ -90,7 +91,7 @@ Set `CLARIFIER_AGENT=0` in `.env` to leave the Clarifier out.
 
 | Node | Role |
 |---|---|
-| **Prepare** | First step of every turn: resets the per-turn state and passes the conversation history whenever there is one (so a follow-up like "change the default to monthly" edits the previous script) |
+| **Prepare** | First step of every turn: resets the per-turn state and marks a message as a follow-up whenever the chat has earlier turns (so "change the default to monthly" edits the previous script) |
 | **Validator** | Hard read-only safety gate — allows only safe script statements (see [Safety](#safety)) and only allow-listed tables and functions; blocks writes/DDL/`EXEC`/`sp_`/`xp_`/`OPENROWSET`/`OPENQUERY`/control flow — ignoring any keyword that appears only inside a quoted string, since data is not a command |
 | **Executor** | Test-runs the approved script read-only (skipping to its final result set), capped at `MAX_ROWS`, with a timeout |
 
@@ -118,13 +119,32 @@ already wrong — which the Synthesizer would have no way to truly correct. The 
 independently re-checks the Synthesizer's finished wording afterward, so the Synthesizer runs
 exactly **once**, as the last reasoning step before the answer goes out.
 
+## Working memory
+
+The agents remember the **current chat only**. A new chat starts empty, and nothing is carried from one
+chat to another.
+
+- **Short chat** — every turn is shown to the agents word for word, however many there are.
+- **Past 80% of `MEMORY_MAX_TOKENS`** — older scripts shrink to their title; the newest two stay whole.
+- **Still too long** — the oldest turns leave the transcript. Each becomes one line (what was asked →
+  what came back), and an LLM call updates a short summary: active task, current state, constraints,
+  decisions, open work. The last script and a clarification still going on always stay complete.
+
+The summary is given to the agents as background: the current message always wins. A script that has left
+the transcript cannot be edited any more, only written again. Token counts are estimated from the text
+length. The code is in [`nodes/memory.py`](backend/app/graph/nodes/memory.py); the design follows the
+working-memory layer of [QwenPaw](https://github.com/agentscope-ai/QwenPaw).
+
 ## The flow, start to finish
 
 ```
 question
    │
    ▼
-Prepare            (no LLM: reset turn state, pass history)
+Prepare            (no LLM: reset turn state)
+   │
+   ▼
+Memory             (long chat only: fold old scripts, summarise old turns)
    │
    ▼
 Clarifier ──► more than one meaning? ──► asks the user, turn ends (the choice is the next message)
@@ -213,7 +233,7 @@ Interactive docs: **http://localhost:8000/docs**
 
 | Method | Path | Purpose |
 |---|---|---|
-| `POST` | `/api/chat` | Ask a question. `{question, history?, include_sql?}` |
+| `POST` | `/api/chat` | Ask a question. `{question, history?, memory?, include_sql?}` |
 | `POST` | `/api/chat/stream` | Same, as Server-Sent Events (progress + final answer) |
 | `POST` | `/api/export` | Download an answer's data as Excel or Word |
 | `GET` | `/api/health` | Liveness (always 200 while serving) |
@@ -241,9 +261,14 @@ The API is **stateless**. For a follow-up, the client replays the previous turns
   "question": "now list 5 of them",
   "history": [
     {"user": "how many wells are there?", "assistant": "There are 587 wells."}
-  ]
+  ],
+  "memory": null
 }
 ```
+
+In a long chat the response carries a `memory` object. Keep it with the chat, send it back unchanged with
+the next question, and leave the oldest `memory.turns` turns out of `history`: they are in the memory now.
+A client that ignores it still works, but a long chat is then summarised again on every question.
 
 `include_sql` defaults to **false** so end users never see SQL or raw rows; set it to `true`
 for a developer/admin view.
@@ -320,8 +345,8 @@ line is dropped, since inside the downloaded file it has nothing to point at.
 - The graph is synchronous, so each turn runs in a **worker thread** - the event loop stays
   free and requests are handled concurrently.
 - **Stateless** - no server-side session store, so you can run multiple workers or instances
-  freely. The client owns the conversation and sends it in `history` (the last
-  `HISTORY_TURNS` turns are used — default 3).
+  freely. The client owns the conversation and sends it in `history` and `memory` (see
+  [Working memory](#working-memory)).
   Nothing is ever written to the analytics database, which stays read-only.
 - Before exposing this beyond localhost: set `API_KEY`, restrict `CORS_ORIGINS`, put it behind
   TLS, and switch the database login to a **read-only** account.
@@ -661,6 +686,7 @@ Skipping Langfuse entirely (leaving the 3 keys blank) is a fully supported, zero
 | `MAX_ROWS`, `QUERY_TIMEOUT`, `MAX_SQL_RETRIES` | Row cap, query timeout, SQL retry budget (Validator/Executor failures) |
 | `MAX_QUERIES` | Planner's multi-query budget |
 | `VERIFY_RETRIES` | How many times a Verifier rejection may send the SQL Author back — its own budget, separate from `MAX_SQL_RETRIES` |
+| `MEMORY_MAX_TOKENS` | How much of the current chat the agents read word for word (default 6000, minimum 1000) — see [Working memory](#working-memory) |
 | `CLARIFIER_AGENT` | `1` (default): the Clarifier asks when a request has more than one meaning. `0`: it is skipped, and an unclear request is answered with a guessed meaning. Restart after changing |
 | `LLM_TIMEOUT`, `LLM_MAX_RETRIES` | Per-request LLM timeout and provider retry count — without a timeout a stalled call holds a worker thread and its DB connection indefinitely |
 | `LOG_LEVEL` | `DEBUG` / `INFO` / `WARNING` |
@@ -801,7 +827,7 @@ Al-Tasnim-chatbot/
 │       │   └── routes.py             #   /api/voice/{status,transcribe,synthesize}
 │       └── graph/
 │           ├── state.py  prompts.py  build.py
-│           └── nodes/  clarifier  sql_author  validator  executor  verifier  synthesize
+│           └── nodes/  memory  clarifier  sql_author  validator  executor  verifier  synthesize
 │                       planner  analysis   (kept, not reached)
 └── frontend/                         # React + Vite + TypeScript + ECharts
     ├── package.json  vite.config.ts  tsconfig.json  index.html

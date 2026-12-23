@@ -7,7 +7,10 @@ from typing import Any, TypedDict
 class AgentState(TypedDict, total=False):
     # Input
     question: str                 # current user question
+    # Working memory of the chat (see nodes/memory.py). The memory node trims both to the budget, so
+    # after it `history` holds only the turns still shown, and `memory` what is known of the others.
     history: list[dict[str, str]] # prior turns: [{"user":..., "assistant":...}, ...]
+    memory: dict[str, Any]        # {summary, index, turns}, or {} while every turn is still shown
     schema: str                   # schema block + value hints (injected once per run)
 
     # Set by prepare_node (deterministic) at the start of every turn. Most are now FIXED values,
@@ -17,7 +20,7 @@ class AgentState(TypedDict, total=False):
     multi_step: bool              # always False (no Planner loop; one script holds all steps)
     wants_chart: bool             # always False (the SQL script is the deliverable)
     # Does answering need the earlier turns? True whenever there IS history, so the downstream
-    # agents see the transcript (see history_for in nodes/_common.py).
+    # agents see the transcript (see history_for in nodes/memory.py).
     is_followup: bool
     chart_type: str               # always "auto" (unused)
     plan: str                     # always "" (unused)
