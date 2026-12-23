@@ -73,6 +73,7 @@ start step, the safety check, the quick schema check and the database call alway
 way for the same input, on purpose. There is **no routing agent, small-talk agent or chart step**:
 every message goes to the SQL Author, because the deliverable is always a SQL script. The one
 exception is a request with more than one meaning: the **Clarifier** asks which one is meant first.
+Set `CLARIFIER_AGENT=0` in `.env` to leave the Clarifier out.
 
 **🤖 Agents (use the LLM)**
 
@@ -660,6 +661,7 @@ Skipping Langfuse entirely (leaving the 3 keys blank) is a fully supported, zero
 | `MAX_ROWS`, `QUERY_TIMEOUT`, `MAX_SQL_RETRIES` | Row cap, query timeout, SQL retry budget (Validator/Executor failures) |
 | `MAX_QUERIES` | Planner's multi-query budget |
 | `VERIFY_RETRIES` | How many times a Verifier rejection may send the SQL Author back — its own budget, separate from `MAX_SQL_RETRIES` |
+| `CLARIFIER_AGENT` | `1` (default): the Clarifier asks when a request has more than one meaning. `0`: it is skipped, and an unclear request is answered with a guessed meaning. Restart after changing |
 | `LLM_TIMEOUT`, `LLM_MAX_RETRIES` | Per-request LLM timeout and provider retry count — without a timeout a stalled call holds a worker thread and its DB connection indefinitely |
 | `LOG_LEVEL` | `DEBUG` / `INFO` / `WARNING` |
 | `VOICE_ENABLED` | `0` turns voice off completely — endpoints report unavailable, mic hidden |

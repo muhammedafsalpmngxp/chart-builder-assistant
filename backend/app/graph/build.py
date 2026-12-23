@@ -5,6 +5,7 @@ question when the request could mean more than one thing; otherwise it goes on t
 deliverable is always a SQL script, so there is no routing agent, no small-talk agent and no chart
 step. There is ONE pipeline, used for every question, and it always includes the Verifier:
     prepare -> clarifier -> sql_author -> validator -> executor -> verifier -> synthesize
+CLARIFIER_AGENT=0 in .env leaves the Clarifier out: prepare then goes straight to the SQL Author.
 """
 from __future__ import annotations
 
@@ -152,7 +153,7 @@ def build_graph():
     g.add_node("verifier", verifier_node)
 
     g.add_edge(START, "prepare")
-    g.add_edge("prepare", "clarifier")
+    g.add_edge("prepare", "clarifier" if settings.clarifier_agent else "sql_author")
     g.add_conditional_edges(
         "clarifier", _route_after_clarifier, {"sql_author": "sql_author", END: END}
     )

@@ -92,6 +92,11 @@ class Settings:
     # Raising it costs little (measured: +338 tokens per turn on short answers, +4k on long ones),
     # but the router and the Verifier both read history, so change it deliberately and re-test.
     history_turns: int = field(default_factory=lambda: max(0, _get_int("HISTORY_TURNS", 3)))
+    # The Clarifier agent, which asks the user when a request has more than one meaning. 0 skips it:
+    # the SQL Author gets every message directly and picks a meaning itself. On when unset or blank.
+    clarifier_agent: bool = field(
+        default_factory=lambda: _get("CLARIFIER_AGENT", "1").lower() not in ("0", "false", "no")
+    )
     # Observability
     log_level: str = field(default_factory=lambda: _get("LOG_LEVEL", "INFO"))
     allowed_schemas: tuple[str, ...] = field(
