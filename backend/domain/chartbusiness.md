@@ -132,8 +132,9 @@ none of these, but the rows of `well.rig`.
 
 - **Actual and Plan** always leave out rows with a blank `well_id`: such a row would give the rig a wrong cluster. Leaving out
   rows with no `rig_id` or no start date is correct too.
-- **Actual**: `well.well_progress`, the newest row per `well_id` (`time_stamp` DESC, `row_id` DESC) up to `@end_date`,
-  taken FIRST; its `rig_id` and rig dates are tested after.
+- **Actual**: `well.well_progress`, the newest row per `well_id` (`time_stamp` DESC, `row_id` DESC), taken
+  FIRST; its `rig_id` and rig dates are tested after. Never limit `time_stamp` by `@end_date`: the rig dates in the
+  newest row already hold the history, and the weekly records only start in June 2026, so a past month would lose rigs.
 - **Plan**: `dsq.drilling_sequence`, the newest row per `well_id` and `operation_short`, both trimmed and a blank one as NULL (`week_number`,
   `load_timestamp`, `id` DESC). The window is `earl_start_date` to `earl_end_date`; the end is the start when it is
   NULL or earlier.

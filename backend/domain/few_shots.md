@@ -738,7 +738,6 @@ FROM (
                               ORDER BY wp.time_stamp DESC, wp.row_id DESC) AS rn
     FROM [AlTasnimBI].[well].[well_progress] wp
     WHERE NULLIF(LTRIM(RTRIM(wp.well_id)), '') IS NOT NULL
-      AND wp.time_stamp < DATEADD(DAY, 1, @end_date)
 ) n
 CROSS APPLY (
     SELECT
