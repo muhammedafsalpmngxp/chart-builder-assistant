@@ -65,13 +65,13 @@ INTO #Pop
 FROM [AlTasnimBI].[well].[well_master] wm
 CROSS APPLY (
     SELECT
-        NULLIF(TRY_CAST(wm.rig_on_date AS DATE), '1900-01-01') AS rig_on_date,
-        NULLIF(TRY_CAST(wm.rig_off_date AS DATE), '1900-01-01') AS rig_off_date,
-        NULLIF(TRY_CAST(wm.eng_completion_date AS DATE), '1900-01-01') AS eng_completion_date,
-        NULLIF(TRY_CAST(wm.flaf_issue_date AS DATE), '1900-01-01') AS flaf_issue_date,
-        NULLIF(TRY_CAST(wm.scr_date AS DATE), '1900-01-01') AS scr_date,
-        NULLIF(TRY_CAST(wm.hoist_off_date AS DATE), '1900-01-01') AS hoist_off_date,
-        NULLIF(TRY_CAST(wm.wellpad_handover_date AS DATE), '1900-01-01') AS wellpad_handover_date
+        NULLIF(GREATEST(TRY_CAST(wm.rig_on_date AS DATE), '1900-01-01'), '1900-01-01') AS rig_on_date,
+        NULLIF(GREATEST(TRY_CAST(wm.rig_off_date AS DATE), '1900-01-01'), '1900-01-01') AS rig_off_date,
+        NULLIF(GREATEST(TRY_CAST(wm.eng_completion_date AS DATE), '1900-01-01'), '1900-01-01') AS eng_completion_date,
+        NULLIF(GREATEST(TRY_CAST(wm.flaf_issue_date AS DATE), '1900-01-01'), '1900-01-01') AS flaf_issue_date,
+        NULLIF(GREATEST(TRY_CAST(wm.scr_date AS DATE), '1900-01-01'), '1900-01-01') AS scr_date,
+        NULLIF(GREATEST(TRY_CAST(wm.hoist_off_date AS DATE), '1900-01-01'), '1900-01-01') AS hoist_off_date,
+        NULLIF(GREATEST(TRY_CAST(wm.wellpad_handover_date AS DATE), '1900-01-01'), '1900-01-01') AS wellpad_handover_date
 ) d
 LEFT JOIN [AlTasnimBI].[well].[well_location] loc
     ON loc.well_location_id = wm.well_location_id
@@ -270,8 +270,8 @@ INTO #Pop
 FROM [AlTasnimBI].[well].[well_master] wm
 CROSS APPLY (
     SELECT
-        NULLIF(TRY_CAST(wm.rig_off_date AS DATE), '1900-01-01') AS rig_off_date,
-        NULLIF(TRY_CAST(wm.eng_completion_date AS DATE), '1900-01-01') AS eng_completion_date
+        NULLIF(GREATEST(TRY_CAST(wm.rig_off_date AS DATE), '1900-01-01'), '1900-01-01') AS rig_off_date,
+        NULLIF(GREATEST(TRY_CAST(wm.eng_completion_date AS DATE), '1900-01-01'), '1900-01-01') AS eng_completion_date
 ) d
 WHERE d.eng_completion_date BETWEEN @start_date AND @end_date
   AND d.rig_off_date IS NOT NULL
@@ -453,8 +453,8 @@ SELECT TOP (5)
 FROM [AlTasnimBI].[well].[well_master] wm
 CROSS APPLY (
     SELECT
-        NULLIF(TRY_CAST(wm.rig_on_date AS DATE), '1900-01-01') AS rig_on_date,
-        NULLIF(TRY_CAST(wm.eng_completion_date AS DATE), '1900-01-01') AS eng_completion_date
+        NULLIF(GREATEST(TRY_CAST(wm.rig_on_date AS DATE), '1900-01-01'), '1900-01-01') AS rig_on_date,
+        NULLIF(GREATEST(TRY_CAST(wm.eng_completion_date AS DATE), '1900-01-01'), '1900-01-01') AS eng_completion_date
 ) d
 WHERE (@cluster IS NULL
        OR LTRIM(RTRIM(@cluster)) = N''
@@ -508,8 +508,8 @@ INTO #Pop
 FROM [AlTasnimBI].[well].[well_master] wm
 CROSS APPLY (
     SELECT
-        NULLIF(TRY_CAST(wm.rig_off_date AS DATE), '1900-01-01') AS rig_off_date,
-        NULLIF(TRY_CAST(wm.eng_completion_date AS DATE), '1900-01-01') AS eng_completion_date
+        NULLIF(GREATEST(TRY_CAST(wm.rig_off_date AS DATE), '1900-01-01'), '1900-01-01') AS rig_off_date,
+        NULLIF(GREATEST(TRY_CAST(wm.eng_completion_date AS DATE), '1900-01-01'), '1900-01-01') AS eng_completion_date
 ) d
 WHERE d.eng_completion_date BETWEEN @start_date AND @end_date
   AND d.rig_off_date IS NOT NULL

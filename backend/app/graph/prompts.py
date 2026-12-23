@@ -551,6 +551,9 @@ ALWAYS check (any request):
   logic was changed: Block 1 (parameters and #Periods) in every script; Block 2 for every date
   column read; Block 3 when the rows carry a cluster_code; Block 4 when the request is about miss
   reasons. Whitespace, aliases and unused columns left out of a block are not changes;
+- every date column is cleaned as `NULLIF(GREATEST(TRY_CAST(<column> AS DATE), '1900-01-01'), '1900-01-01')`,
+  so 1900-01-01 and anything earlier is NULL. This is right for EVERY date column: never ask for another
+  form;
 - the default period is applied: a count, total or trend of a dated event is really driven by the
   date range and @mode, and a list by the date range alone, EVEN WHEN the request names no period.
   Never reject a script for limiting such a request to this year. When there is no dated event, the

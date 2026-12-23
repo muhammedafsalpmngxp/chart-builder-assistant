@@ -101,20 +101,22 @@ once, in this CROSS APPLY, and from then on use only the `d.` column, never the 
 ```sql
 CROSS APPLY (
     SELECT
-        NULLIF(TRY_CAST(wm.rig_on_date AS DATE), '1900-01-01') AS rig_on_date,
-        NULLIF(TRY_CAST(wm.rig_off_date AS DATE), '1900-01-01') AS rig_off_date,
-        NULLIF(TRY_CAST(wm.eng_completion_date AS DATE), '1900-01-01') AS eng_completion_date,
-        NULLIF(TRY_CAST(wm.flaf_issue_date AS DATE), '1900-01-01') AS flaf_issue_date,
-        NULLIF(TRY_CAST(wm.scr_date AS DATE), '1900-01-01') AS scr_date,
-        NULLIF(TRY_CAST(wm.hoist_off_date AS DATE), '1900-01-01') AS hoist_off_date,
-        NULLIF(TRY_CAST(wm.wellpad_handover_date AS DATE), '1900-01-01') AS wellpad_handover_date
+        NULLIF(GREATEST(TRY_CAST(wm.rig_on_date AS DATE), '1900-01-01'), '1900-01-01') AS rig_on_date,
+        NULLIF(GREATEST(TRY_CAST(wm.rig_off_date AS DATE), '1900-01-01'), '1900-01-01') AS rig_off_date,
+        NULLIF(GREATEST(TRY_CAST(wm.eng_completion_date AS DATE), '1900-01-01'), '1900-01-01') AS eng_completion_date,
+        NULLIF(GREATEST(TRY_CAST(wm.flaf_issue_date AS DATE), '1900-01-01'), '1900-01-01') AS flaf_issue_date,
+        NULLIF(GREATEST(TRY_CAST(wm.scr_date AS DATE), '1900-01-01'), '1900-01-01') AS scr_date,
+        NULLIF(GREATEST(TRY_CAST(wm.hoist_off_date AS DATE), '1900-01-01'), '1900-01-01') AS hoist_off_date,
+        NULLIF(GREATEST(TRY_CAST(wm.wellpad_handover_date AS DATE), '1900-01-01'), '1900-01-01') AS wellpad_handover_date,
+        NULLIF(GREATEST(TRY_CAST(wm.pegged_date AS DATE), '1900-01-01'), '1900-01-01') AS pegged_date
 ) d
 ```
 
 - Keep only the dates the script needs, and change `wm` to the alias of the table that holds them.
-- The seven `NULLIF` dates are written exactly as shown. EVERY other date column, in any table, uses
-  `CASE WHEN TRY_CAST(wm.x AS DATE) > '1900-01-01' THEN TRY_CAST(wm.x AS DATE) END AS x`: those columns
-  also hold `0001-01-01` and mistyped years such as `0026-08-04`, which `NULLIF` would let through.
+- A date is empty when it is 1900-01-01 OR EARLIER (`0001-01-01`, mistyped years such as `0026-08-04`).
+  `GREATEST` raises every earlier date to 1900-01-01, and `NULLIF` then turns that into NULL.
+- This is the ONLY form, for EVERY date column in any table, listed above or not:
+  `NULLIF(GREATEST(TRY_CAST(wm.x AS DATE), '1900-01-01'), '1900-01-01') AS x`. Never clean a date with `CASE` or in any other way.
 - Cleaning is not filtering. It never removes a row, so do not add `IS NOT NULL` because of it.
 
 ## Block 3 — Cluster and plant filter

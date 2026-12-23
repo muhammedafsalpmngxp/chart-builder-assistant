@@ -47,8 +47,8 @@ Which scenarios to return, by the wording of the request:
 
 For all scenarios:
 - A well counts only when it has a real expected rig-on date, in every FLAF script, also for all time:
-  `NULLIF(TRY_CAST(wm.[ex_rig_on_date] AS DATE), '19000101') IS NOT NULL`. Clean the date once in Block 2
-  with this `NULLIF` form (not the `CASE` form), then ALWAYS write `ex_rig_on_date IS NOT NULL` in the
+  `NULLIF(GREATEST(TRY_CAST(wm.[ex_rig_on_date] AS DATE), '1900-01-01'), '1900-01-01') IS NOT NULL`. Clean the date once in Block 2,
+  then ALWAYS write `ex_rig_on_date IS NOT NULL` in the
   WHERE of the wells, even when a date range on the same column already implies it.
 - The period date of the scenario places a well in a period AND limits it to `@start_date` .. `@end_date`,
   in counts, trends and lists alike. Never use `flaf_issue_date` or the actual `rig_on_date` for this.
